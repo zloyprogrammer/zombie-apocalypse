@@ -14,7 +14,8 @@ lc = lambda c1, c2, t: (int(lerp(c1[0], c2[0], t)), int(lerp(c1[1], c2[1], t)), 
 BG=(10,14,8); SURF=(22,31,19); SURF2=(29,40,24); BONE=(233,230,216); MUTED=(150,162,138)
 LINE=(45,59,38); LINE2=(60,79,51); TOXIC=(140,255,58); TOXIC_D=(63,125,30)
 BLOOD=(255,46,63); BLOOD_D=(143,16,28); AMBER=(255,176,32); CYAN=(56,225,255)
-MAGENTA=(255,61,240); VIOLET=(180,75,255)
+MAGENTA=(255,61,240); VIOLET=(180,75,255); ICE=(150,225,255); ICE_L=(185,242,255)
+VENOM=(174,255,60); MAGE=(190,110,255)
 RAR_COL=[BONE,CYAN,MAGENTA]; RAR_NAME=["ОБЫЧНОЕ","РЕДКОЕ","ЭПИЧЕСКОЕ"]; RAR_W=[62,27,11]
 WORLD_W,WORLD_H,WALL = 2560,1920,46
 SAVE_PATH=os.path.join(os.path.dirname(os.path.abspath(__file__)),"dead_zone_save.json")
@@ -22,7 +23,7 @@ SAVE_PATH=os.path.join(os.path.dirname(os.path.abspath(__file__)),"dead_zone_sav
 def load_save():
     try:
         d=json.load(open(SAVE_PATH,encoding="utf-8"))
-        return int(d.get("best",0)),clamp(int(d.get("diff",1)),0,2),bool(d.get("muted",False)),clamp(int(d.get("cls",0)),0,3)
+        return int(d.get("best",0)),clamp(int(d.get("diff",1)),0,2),bool(d.get("muted",False)),clamp(int(d.get("cls",0)),0,6)
     except Exception: return 0,1,False,0
 def write_save(best,diff,muted,cls):
     try: json.dump({"best":best,"diff":diff,"muted":muted,"cls":cls},open(SAVE_PATH,"w",encoding="utf-8"))
@@ -47,6 +48,32 @@ def build_sounds():
     def shotgun(t,st):
         st["e"]=st.get("e",0)*.5+rand(-1,1)*.5
         return (st["e"]*1.3+math.sin(TAU*(120*t-200*t*t))*.6)*min(1,t/.003)*math.exp(-t*22)
+    def venom(t,st):
+        e=rand(-1,1); st["e"]=st.get("e",0)*.72+e*.28
+        return ((e-st["e"])*.55+math.sin(TAU*(520-260*t)*t)*.3)*math.exp(-t*26)*min(1,t/.004)
+    def orb(t,st):
+        f=140+90*t
+        return (math.sin(TAU*f*t)*.5+math.sin(TAU*f*1.5*t)*.22+rand(-1,1)*.08)*math.exp(-t*7)*min(1,t/.02)
+    def charm(t,st):
+        v=0
+        for i,f in enumerate((392,523,659,880,1046)):
+            tt=t-i*.06
+            if tt>0: v+=math.sin(TAU*f*tt)*.16*math.exp(-tt*5)
+        st["e"]=st.get("e",0)*.9+rand(-1,1)*.1
+        return v+st["e"]*.18*math.exp(-t*3)
+    def cryo(t,st):
+        e=rand(-1,1); st["e"]=st.get("e",0)*.6+e*.4
+        return ((e-st["e"])*.5+math.sin(TAU*(1500-700*t)*t)*.35)*math.exp(-t*30)
+    def freeze(t,st):
+        v=0
+        for f in (880,1320,1760,2640): v+=math.sin(TAU*f*t)*.11*math.exp(-t*3)
+        e=rand(-1,1); st["e"]=st.get("e",0)*.85+e*.15
+        v+=(e-st["e"])*.3*math.exp(-t*4.5)+math.sin(TAU*(72*t-45*t*t))*.6*math.exp(-t*6)
+        return v*min(1,t/.012)
+    def shatter(t,st):
+        e=rand(-1,1); st["e"]=st.get("e",0)*.4+e*.6; v=(e-st["e"])*.75*math.exp(-t*26)
+        for f in (2200,3100,4300): v+=math.sin(TAU*f*t)*.09*math.exp(-t*34)
+        return v
     def swing(t,st):
         e=rand(-1,1); st["e"]=st.get("e",0)*.7+e*.3
         return (e-st["e"])*math.sin(math.pi*min(1,t/.14))*.8
@@ -109,8 +136,9 @@ def build_sounds():
         st["e"]=st.get("e",0)*.97+rand(-1,1)*.03
         return st["e"]*3.2*(.55+.45*math.sin(TAU*t/4))*min(1,t/.05,(4-t)/.05)
     def drone(t,st): return (math.sin(TAU*55*t)+math.sin(TAU*55.75*t))*.3
-    for k,d,f,v in (("shoot",.09,shoot,.5),("shotgun",.16,shotgun,.6),("swing",.15,swing,.45),
-                    ("slam",.5,slam,.75),("pulse",.6,pulse,.5),("hit",.07,hit,.4),("death",.24,death,.5),
+    for k,d,f,v in (("shoot",.09,shoot,.5),("shotgun",.16,shotgun,.6),("venom",.14,venom,.45),("orb",.4,orb,.45),
+                    ("charm",.9,charm,.55),("cryo",.13,cryo,.45),("freeze",1.0,freeze,.6),("shatter",.28,shatter,.5),
+                    ("swing",.15,swing,.45),("slam",.5,slam,.75),("pulse",.6,pulse,.5),("hit",.07,hit,.4),("death",.24,death,.5),
                     ("hurt",.3,hurt,.7),("dash",.18,dash,.4),("boom",.4,boom,.7),("spit",.2,spit,.35),
                     ("roar",.8,roar,.55),("alarm",.65,alarm,.4),("level",.6,level,.5),("select",.25,select,.45),
                     ("over",1.4,over,.5),("medkit",.4,medkit,.45),("ric",.06,ric,.3),("tick",.04,tick,.25),("heart",.45,heart,.8)):
@@ -135,7 +163,7 @@ def font(s):
 def tsurf(t,s,c,ol=True):
     k=(t,s,c,ol); v=TXT.get(k)
     if v is None:
-        if len(TXT)>900: TXT.clear()
+        if len(TXT)>1000: TXT.clear()
         f=font(s); b=f.render(t,True,c)
         if ol:
             sh=f.render(t,True,(5,8,4)); v=pygame.Surface((b.get_width()+4,b.get_height()+4),pygame.SRCALPHA)
@@ -193,7 +221,13 @@ def icon(dst,n,cx,cy,s,col):
     elif n in("speed","dash"): L((-.7,-.6),(0,0)); L((0,0),(-.7,.6)); L((.1,-.6),(.8,0)); L((.8,0),(.1,.6))
     elif n=="heart": C(-.32,-.25,.38); C(.32,-.25,.38); pygame.draw.polygon(dst,col,P([(-.68,-.05),(.68,-.05),(0,.85)]))
     elif n=="regen": C(0,0,.85,2); L((0,-.45),(0,.45)); L((-.45,0),(.45,0))
-    elif n=="vamp": pygame.draw.polygon(dst,col,P([(0,-.95),(.55,.25),(.35,.75),(-.35,.75),(-.55,.25)])); C(0,.35,.42)
+    elif n in("vamp","venom"):
+        pygame.draw.polygon(dst,col,P([(0,-.95),(.55,.25),(.35,.75),(-.35,.75),(-.55,.25)]))
+        C(0,.35,.42)
+        if n=="venom": C(-.7,-.55,.16); C(.72,-.3,.12)
+    elif n=="orb":
+        C(0,0,.55,2); C(0,0,.2)
+        pygame.draw.ellipse(dst,col,pygame.Rect(cx-.95*h,cy-.4*h,1.9*h,.8*h),1)
     elif n=="magnet":
         pygame.draw.arc(dst,col,pygame.Rect(cx-.6*h,cy-.5*h,1.2*h,1.3*h),math.pi,TAU,max(2,int(.28*h)))
         L((-.6,-.5),(-.6,-.9),3); L((.6,-.5),(.6,-.9),3)
@@ -202,8 +236,13 @@ def icon(dst,n,cx,cy,s,col):
         pts=[(math.cos(i/16*TAU)*(.95 if i%2==0 else .4),math.sin(i/16*TAU)*(.95 if i%2==0 else .4)) for i in range(16)]
         pygame.draw.polygon(dst,col,P(pts))
     elif n=="frost":
-        for i in range(3): a=i*math.pi/3; L((-math.cos(a),-math.sin(a)),(math.cos(a),math.sin(a)))
-        C(0,0,.16)
+        for i in range(3):
+            a=i*math.pi/3; L((-math.cos(a),-math.sin(a)),(math.cos(a),math.sin(a)))
+            for sgn in (-1,1):
+                ex,ey=math.cos(a)*sgn,math.sin(a)*sgn
+                L((ex*.65,ey*.65),(ex*.65+math.cos(a+1.1)*.3,ey*.65+math.sin(a+1.1)*.3),1)
+                L((ex*.65,ey*.65),(ex*.65+math.cos(a-1.1)*.3,ey*.65+math.sin(a-1.1)*.3),1)
+        C(0,0,.14)
     elif n=="knock": L((-.9,0),(.1,0)); L((-.2,-.4),(.3,0)); L((-.2,.4),(.3,0)); pygame.draw.arc(dst,col,pygame.Rect(cx+.1*h,cy-.7*h,.9*h,1.4*h),-1.2,1.2,2)
     elif n=="rico": L((-.9,.7),(-.2,0)); L((-.2,0),(.2,.4)); L((.2,.4),(.8,-.6)); L((.4,-.6),(.8,-.6)); L((.8,-.6),(.8,-.2))
     elif n=="skull":
@@ -217,29 +256,45 @@ def icon(dst,n,cx,cy,s,col):
     elif n=="mute": pygame.draw.polygon(dst,col,P([(-.8,-.25),(-.35,-.25),(.15,-.7),(.15,.7),(-.35,.25),(-.8,.25)])); L((.35,-.35),(.9,.35)); L((.9,-.35),(.35,.35))
     elif n=="pause": L((-.3,-.7),(-.3,.7),4); L((.3,-.7),(.3,.7),4)
     elif n=="hammer": L((-.6,.8),(.3,-.2),3); pygame.draw.rect(dst,col,pygame.Rect(cx+.1*h,cy-.75*h,.8*h,.5*h))
-    elif n=="shield": pygame.draw.polygon(dst,col,P([(0,-.9),(.7,-.5),(.55,.5),(0,.95),(-.55,.5),(-.7,-.5)]),2)
     elif n=="flask": pygame.draw.polygon(dst,col,P([(-.25,-.9),(.25,-.9),(.25,-.2),(.6,.7),(-.6,.7),(-.25,-.2)]),2); L((-.35,.35),(.35,.35))
     elif n=="crosshair": C(0,0,.7,2); L((0,-1),(0,-.6)); L((0,.6),(0,1)); L((-1,0),(-.6,0)); L((.6,0),(1,0))
 
 # ---------------- классы ----------------
 CLASSES=[
- dict(id="assault",name="ШТУРМОВИК",role="универсал · винтовка",icon="bullet",col=TOXIC,
-      hp=100,speed=240,damage=12,rate=3.2,r=14,weapon="rifle",ab="АДРЕНАЛИН",ab_cd=10,
-      ab_desc="Рывок скорости и темпа огня на 3.5с",short="скорость + темп 3.5с"),
- dict(id="tank",name="ТАНК",role="молот · ближний бой",icon="hammer",col=AMBER,
-      hp=170,speed=185,damage=34,rate=1.6,r=17,weapon="hammer",ab="УДАР ЗЕМЛИ",ab_cd=9,
-      ab_desc="Оглушает всех зомби вокруг на 2.6с",short="оглушение вокруг"),
- dict(id="hunter",name="ОХОТНИК",role="дробовик · залпы",icon="crosshair",col=BLOOD,
-      hp=90,speed=260,damage=9,rate=1.5,r=13,weapon="shotgun",ab="КРУГОВОЙ ЗАЛП",ab_cd=7,
-      ab_desc="Веер дроби во все стороны",short="дробь на 360°"),
- dict(id="medic",name="ЛЕКАРЬ",role="дротики · яд · лечение",icon="flask",col=CYAN,
-      hp=95,speed=235,damage=8,rate=4.2,r=14,weapon="dart",ab="БИОПОЛЕ",ab_cd=10,
-      ab_desc="Лечит вас и травит зомби в видимой области",short="лечение + яд по площади"),
+ dict(id="assault",name="ШТУРМОВИК",tile="ШТУРМ",role="универсал",icon="bullet",col=TOXIC,
+      hp=100,speed=240,damage=12,rate=3.2,r=14,weapon="rifle",bullets=1,
+      wdesc="Штурмовая винтовка, точный одиночный огонь",ab="АДРЕНАЛИН",ab_short="АДРЕНАЛИН",ab_cd=10,
+      ab_desc="Скорость и темп огня ×1.8 на 3.5с"),
+ dict(id="tank",name="ТАНК",tile="ТАНК",role="ближний бой",icon="hammer",col=AMBER,
+      hp=170,speed=185,damage=34,rate=1.6,r=17,weapon="hammer",bullets=1,
+      wdesc="Молот: дуговой удар с сильным отбрасыванием",ab="УДАР ЗЕМЛИ",ab_short="УДАР ЗЕМЛИ",ab_cd=9,
+      ab_desc="Оглушает всех зомби вокруг на 2.6с"),
+ dict(id="hunter",name="ОХОТНИК",tile="ОХОТНИК",role="дробовик",icon="crosshair",col=BLOOD,
+      hp=90,speed=260,damage=9,rate=1.5,r=13,weapon="shotgun",bullets=1,
+      wdesc="Дробовик: 6 дробин веером, короткая дистанция",ab="КРУГОВОЙ ЗАЛП",ab_short="КРУГ. ЗАЛП",ab_cd=7,
+      ab_desc="Веер дроби во все стороны на 360°"),
+ dict(id="medic",name="ЛЕКАРЬ",tile="ЛЕКАРЬ",role="поддержка",icon="flask",col=CYAN,
+      hp=95,speed=235,damage=8,rate=4.2,r=14,weapon="dart",bullets=1,
+      wdesc="Дротики: быстрые попадания и слабый яд",ab="БИОПОЛЕ",ab_short="БИОПОЛЕ",ab_cd=10,
+      ab_desc="Лечит 35 ОЗ и травит зомби в видимой области"),
+ dict(id="glacier",name="ЛЕДНИК",tile="ЛЕДНИК",role="заморозка",icon="frost",col=ICE,
+      hp=105,speed=225,damage=10,rate=2.6,r=14,weapon="cryo",bullets=1,
+      wdesc="Крио-осколки: обморожение, 4 стака — заморозка",ab="АБСОЛЮТНЫЙ НОЛЬ",ab_short="АБС. НОЛЬ",ab_cd=22,
+      ab_desc="Все видимые на 10с, урон ×2/сек (1→512)"),
+ dict(id="venom",name="ЯДОВИК",tile="ЯДОВИК",role="яд · цепь",icon="venom",col=VENOM,
+      hp=95,speed=235,damage=7,rate=3.0,r=14,weapon="venom",bullets=2,
+      wdesc="Два ядовитых патрона; яд прыгает по цепочке",ab="ПАНДЕМИЯ",ab_short="ПАНДЕМИЯ",ab_cd=14,
+      ab_desc="Облако яда у прицела, цепь заражения ×1.6"),
+ dict(id="mage",name="МАГ",tile="МАГ",role="шар · союзники",icon="orb",col=MAGE,
+      hp=85,speed=230,damage=14,rate=1.1,r=14,weapon="orb",bullets=1,
+      wdesc="Шар растёт в полёте: размер и урон до ×3.8",ab="ПОДЧИНЕНИЕ",ab_short="ПОДЧИНЕНИЕ",ab_cd=18,
+      ab_desc="До 5 зомби (даже Колосс) — ваши союзники"),
 ]
 
 # ---------------- спрайты ----------------
 ANGLES=36; FRAMES=3
-ZSPR={}; TINT={}; PSPR={}; PGHOST={}; LIGHTS={}; SMOKE={}; PORTRAITS={}; CPORTR={}; CARD_GRAD={}
+ZSPR={}; TINT={}; PSPR={}; PGHOST={}; LIGHTS={}; SMOKE={}; PORTRAITS={}; CPORTR={}; CARD_GRAD={}; ICE_SHELL={}
+CLOUD_SPR=None
 def make_light(rad,st):
     k=(rad,round(st,2)); s=LIGHTS.get(k)
     if s is None:
@@ -248,10 +303,31 @@ def make_light(rad,st):
             t=i/48; pygame.draw.circle(s,(255,255,255,int(255*st*(1-t)**1.5)),(rad,rad),max(1,int(rad*t)))
         LIGHTS[k]=s
     return s
+def make_cloud(rad):
+    s=pygame.Surface((rad*2,rad*2),pygame.SRCALPHA)
+    for i in range(40,0,-1):
+        t=i/40; pygame.draw.circle(s,(120,220,60,int(70*(1-t)**1.2)),(rad,rad),max(1,int(rad*t)))
+    for k in range(7):
+        a=k*TAU/7; rr=rad*.55
+        pygame.draw.circle(s,(150,255,80,40),(int(rad+math.cos(a)*rr),int(rad+math.sin(a)*rr)),int(rad*.42))
+    return s
+def ice_shell(r):
+    k=int(r); s=ICE_SHELL.get(k)
+    if s is None:
+        w=int(r*2.7)+8; h=int(r*2.9)+8; s=pygame.Surface((w,h),pygame.SRCALPHA); cx,cy=w/2,h/2
+        pts=[]
+        for i in range(6):
+            a=i*TAU/6+.35; rr=r*(1.18 if i%2 else 1.32)
+            pts.append((cx+math.cos(a)*rr,cy+math.sin(a)*rr*1.05))
+        pygame.draw.polygon(s,(150,225,255,85),pts); pygame.draw.polygon(s,(220,248,255,180),pts,2)
+        pygame.draw.line(s,(255,255,255,130),(cx-r*.55,cy-r*.75),(cx-r*.1,cy+r*.25),2)
+        pygame.draw.line(s,(255,255,255,95),(cx+r*.2,cy-r*.85),(cx+r*.65,cy-r*.1),2)
+        ICE_SHELL[k]=s
+    return s
 def tint(spr,col):
     k=(id(spr),col); v=TINT.get(k)
     if v is None:
-        if len(TINT)>1400: TINT.clear()
+        if len(TINT)>1800: TINT.clear()
         v=spr.copy(); v.fill(col,special_flags=pygame.BLEND_RGB_MULT); TINT[k]=v
     return v
 def flash(spr):
@@ -310,24 +386,50 @@ def pbase(cls):
         C(-2,-14,6,(110,116,98)); C(-2,14,6,(110,116,98))
         L(2,-8,15,-4,(74,80,66),6); L(2,8,15,4,(74,80,66),6)
         C(16,-4,4,(200,186,150)); C(17,4,4,(200,186,150))
-        C(3,0,9,(120,126,108)); C(5,0,7,(58,64,54))
-        R(4,-4,8,8,(255,176,32),2); C(11,0,3,(44,50,42))
+        C(3,0,9,(120,126,108)); C(5,0,7,(58,64,54)); R(4,-4,8,8,AMBER,2); C(11,0,3,(44,50,42))
     elif cls=="hunter":
         R(-14,-9,8,18,(58,44,30),3); R(-10,-11,20,22,(96,72,44),7)
         C(-2,-11,5,(70,52,32)); C(-2,11,5,(70,52,32))
         L(2,-7,14,-3,(96,72,44),5); L(2,7,14,3,(96,72,44),5)
         C(15,-3,3,(217,201,168)); C(16,3,3,(217,201,168))
         R(11,-4,15,3,(30,28,24),1); R(11,1,15,3,(30,28,24),1); R(24,-3,8,6,(18,16,14),1)
-        C(3,0,8,(207,196,166)); C(2,0,9,(60,44,26)); C(4,0,6,(80,60,36))
-        C(7,-3,2,AMBER); C(7,3,2,AMBER)
+        C(3,0,8,(207,196,166)); C(2,0,9,(60,44,26)); C(4,0,6,(80,60,36)); C(7,-3,2,AMBER); C(7,3,2,AMBER)
     elif cls=="medic":
         R(-14,-8,8,16,(180,186,178),3); R(-10,-11,20,22,(214,220,212),7)
         R(-4,-11,4,22,(200,60,66),1); R(-8,-3,12,4,(200,60,66),1)
         L(2,-7,14,-3,(214,220,212),5); L(2,7,14,3,(214,220,212),5)
         C(15,-3,3,(217,201,168)); C(16,3,3,(217,201,168))
-        R(11,-3,13,6,(40,48,44),2); R(20,-2,8,4,(140,255,58),1)
-        C(3,0,8,(207,196,166)); C(5,0,6,(52,60,56))
-        C(7,-3,2,(140,255,58)); C(7,3,2,(140,255,58)); C(10,0,3,(36,44,40))
+        R(11,-3,13,6,(40,48,44),2); R(20,-2,8,4,TOXIC,1)
+        C(3,0,8,(207,196,166)); C(5,0,6,(52,60,56)); C(7,-3,2,TOXIC); C(7,3,2,TOXIC); C(10,0,3,(36,44,40))
+    elif cls=="glacier":
+        R(-17,-9,9,18,(46,66,86),3); R(-15,-6,5,12,(120,200,235),2)
+        R(-10,-12,21,24,(196,222,236),7); R(-10,-12,21,5,(150,190,214),2)
+        C(-2,-12,6,(228,240,248)); C(-2,12,6,(228,240,248))
+        L(2,-7,14,-3,(196,222,236),5); L(2,7,14,3,(196,222,236),5)
+        C(15,-3,3,(210,225,235)); C(16,3,3,(210,225,235))
+        R(11,-3,13,6,(40,58,74),2); R(22,-2,8,4,(150,225,255),1)
+        C(3,0,9,(226,238,246)); C(5,0,7,(44,62,80))
+        C(7,-3,4,(150,225,255,80)); C(7,3,4,(150,225,255,80)); C(7,-3,2,ICE_L); C(7,3,2,ICE_L); C(11,0,3,(30,46,60))
+    elif cls=="venom":
+        R(-18,-10,10,20,(46,64,32),3); R(-16,-7,6,14,(140,220,50),2)
+        R(-10,-11,20,22,(72,96,48),7); R(-6,-11,4,22,(120,180,50),1)
+        C(-2,-11,5,(58,78,38)); C(-2,11,5,(58,78,38))
+        L(2,-7,14,-3,(72,96,48),5); L(2,7,14,3,(72,96,48),5)
+        C(15,-3,3,(200,210,170)); C(16,3,3,(200,210,170))
+        R(11,-5,13,4,(34,42,28),1); R(11,1,13,4,(34,42,28),1); R(23,-4,7,8,VENOM,1)
+        C(3,0,8,(196,206,168)); C(5,0,7,(44,56,36))
+        C(7,-3,2,VENOM); C(7,3,2,VENOM); C(10,0,3,(30,40,26))
+    elif cls=="mage":
+        pygame.draw.polygon(s,(58,36,86),[(cx-16,cy-13),(cx-6,cy),(cx-16,cy+13)])
+        R(-10,-11,20,22,(84,54,124),7); R(-10,-11,20,5,(120,80,170),2)
+        C(-2,-11,5,(64,42,96)); C(-2,11,5,(64,42,96))
+        L(2,-7,14,-3,(84,54,124),5); L(2,7,14,3,(84,54,124),5)
+        C(15,-3,3,(214,200,224)); C(16,3,3,(214,200,224))
+        pygame.draw.line(s,(70,50,40),(cx+12,cy+8),(cx+26,cy-8),4)
+        C(28,-10,6,(190,110,255,90)); C(28,-10,4,MAGE)
+        C(3,0,8,(214,200,224)); C(4,0,7,(50,34,72))
+        C(7,-3,2,MAGE); C(7,3,2,MAGE)
+        pygame.draw.polygon(s,(150,100,220),[(cx-2,cy-12),(cx+8,cy-6),(cx-2,cy-6)])
     else:
         R(-15,-8,8,16,(58,66,48),3); R(-10,-11,20,22,(85,102,63),7)
         C(-2,-11,5,(70,84,58)); C(-2,11,5,(70,84,58))
@@ -338,6 +440,7 @@ def pbase(cls):
         C(7,-3,4,(56,225,255,70)); C(7,3,4,(56,225,255,70)); C(7,-3,2,CYAN); C(7,3,2,CYAN); C(11,0,3,(44,51,44))
     return s
 def build_sprites():
+    global CLOUD_SPR
     for type_,T in ZTYPES.items():
         r=T["r"]; ZSPR[type_]={False:[],True:[]}
         for fr in range(FRAMES):
@@ -350,7 +453,7 @@ def build_sprites():
         b=pbase(c["id"]); g=b.copy(); g.fill((120,235,255),special_flags=pygame.BLEND_RGB_MULT)
         PSPR[c["id"]]=[pygame.transform.rotate(b,-a*10) for a in range(ANGLES)]
         PGHOST[c["id"]]=[pygame.transform.rotate(g,-a*10) for a in range(ANGLES)]
-        p=PSPR[c["id"]][33]; sc=46/max(p.get_size())
+        p=PSPR[c["id"]][33]; sc=40/max(p.get_size())
         CPORTR[c["id"]]=pygame.transform.smoothscale(p,(max(1,int(p.get_width()*sc)),max(1,int(p.get_height()*sc))))
     for sz in (8,12,16,22,28):
         s=pygame.Surface((sz*2,sz*2),pygame.SRCALPHA)
@@ -359,8 +462,10 @@ def build_sprites():
         g=pygame.Surface((238,300),pygame.SRCALPHA); top=lc(SURF2,RAR_COL[rar],.1)
         for y in range(300): pygame.draw.line(g,lc(top,(17,24,14),y/300),(0,y),(238,y))
         CARD_GRAD[rar]=g
-    for rad,st in ((260,.95),(260,.85),(520,.8),(180,1.),(180,.6),(180,.3),(30,.5),(40,.6),(34,.55),(120,.5),
-                   (110,.9),(130,.8),(150,.65),(165,.5),(180,.4),(190,.3),(200,.2),(420,.55),(420,.3)): make_light(rad,st)
+    for rad,st in ((260,.95),(260,.85),(520,.8),(520,.5),(180,1.),(180,.6),(180,.3),(30,.5),(40,.6),(34,.55),(120,.5),
+                   (110,.9),(130,.8),(150,.65),(165,.5),(180,.4),(190,.3),(200,.2),(420,.55),(420,.3),(90,.5),(200,.45)): make_light(rad,st)
+    for r in (12,15,26,44,18,32,54): ice_shell(r)
+    CLOUD_SPR=make_cloud(190)
 
 # ---------------- мир ----------------
 ZTYPES={"walker":dict(hp=26,spd=(55,72),r=15,dmg=10,xp=1,score=10),
@@ -437,7 +542,9 @@ def build_fog():
 # ---------------- сущности ----------------
 class Zombie:
     __slots__=("type","x","y","r","hp","maxhp","spd","dmg","xp","score","ang","phase","flash","slow_t","kx","ky","atk","dead",
-               "elite","seed","spit_t","charge","windup","charge_t","charge_dir","boss_t","exhaust","wx","wy","stun_t","poison_t","poison_dps","ptick")
+               "elite","seed","spit_t","charge","windup","charge_t","charge_dir","boss_t","exhaust","wx","wy","stun_t",
+               "poison_t","poison_dps","ptick","freeze_t","chill","chill_t","nova_t","nova_tick","nova_dmg","nova_n",
+               "contagious","inf_cd","hit_cd")
     def __init__(self,type_,x,y,elite,wn,diff):
         T=ZTYPES[type_]; hm=(1+(wn-1)*.13)*diff["hp"]*(2.2 if elite else 1)
         self.type=type_; self.x=x; self.y=y; self.r=T["r"]*(1.22 if elite else 1)
@@ -446,12 +553,25 @@ class Zombie:
         self.ang=rand(0,TAU); self.phase=rand(0,TAU); self.flash=0; self.slow_t=0; self.kx=self.ky=0; self.atk=0
         self.dead=False; self.elite=elite; self.seed=rand(0,TAU); self.spit_t=rand(1.5,3); self.charge=0
         self.windup=0; self.charge_t=0; self.charge_dir=0; self.boss_t=rand(4,7); self.exhaust=0; self.wx=x; self.wy=y
-        self.stun_t=0; self.poison_t=0; self.poison_dps=0; self.ptick=0
+        self.stun_t=0; self.poison_t=0; self.poison_dps=0; self.ptick=0; self.freeze_t=0; self.chill=0; self.chill_t=0
+        self.nova_t=0; self.nova_tick=1.0; self.nova_dmg=0; self.nova_n=0
+        self.contagious=False; self.inf_cd=rand(0,.5); self.hit_cd=0
+class Ally:
+    __slots__=("type","x","y","r","hp","maxhp","spd","dmg","ang","phase","atk_cd","seed","elite","flash","kx","ky")
+    def __init__(self,z):
+        self.type=z.type; self.x=z.x; self.y=z.y; self.r=z.r; self.elite=z.elite
+        self.hp=self.maxhp=z.maxhp; self.spd=z.spd*1.15; self.dmg=z.dmg*1.3
+        self.ang=z.ang; self.phase=z.phase; self.atk_cd=0; self.seed=z.seed; self.flash=0; self.kx=self.ky=0
+class Orb:
+    __slots__=("x","y","vx","vy","r","life","max","dmg0","hit","seed")
+    def __init__(self,x,y,ang,dmg,speed):
+        self.x=x; self.y=y; self.vx=math.cos(ang)*speed; self.vy=math.sin(ang)*speed
+        self.r=9.; self.life=2.6; self.max=2.6; self.dmg0=dmg; self.hit=set(); self.seed=rand(0,TAU)
 class Bullet:
-    __slots__=("x","y","vx","vy","life","dmg","crit","pierce","bounce","hit","exploded","col","knock")
-    def __init__(self,x,y,vx,vy,dmg,crit,pierce,bounce,col,life=.9,knock=None):
+    __slots__=("x","y","vx","vy","life","dmg","crit","pierce","bounce","hit","exploded","col","knock","kind")
+    def __init__(self,x,y,vx,vy,dmg,crit,pierce,bounce,col,life=.9,knock=None,kind=""):
         self.x=x; self.y=y; self.vx=vx; self.vy=vy; self.life=life; self.dmg=dmg; self.crit=crit
-        self.pierce=pierce; self.bounce=bounce; self.hit=set(); self.exploded=False; self.col=col; self.knock=knock
+        self.pierce=pierce; self.bounce=bounce; self.hit=set(); self.exploded=False; self.col=col; self.knock=knock; self.kind=kind
 class Player:
     def __init__(self,cls):
         C=CLASSES[cls]; self.cls=cls; self.C=C
@@ -461,7 +581,7 @@ class Player:
         self.dash_t=0; self.dash_cd=0; self.dash_dir=0; self.ghost_t=0; self.dash_ready=True
         self.ab_cd=0; self.ab_max=C["ab_cd"]; self.buff_t=0; self.swing_t=0; self.swing_ang=0; self.swing_dur=.22
         self.level=1; self.xp=0; self.xp_next=self.xp_need(1)
-        self.stats=dict(damage=C["damage"],rate=C["rate"],bullets=1,pierce=0,crit=.05,crit_mult=2.2,
+        self.stats=dict(damage=C["damage"],rate=C["rate"],bullets=C.get("bullets",1),pierce=0,crit=.05,crit_mult=2.2,
                         speed=C["speed"],magnet=90,knock=110,regen=(.5 if cls==3 else 0),lifesteal=0,
                         explosive=0,frost=0,ricochet=0,bullet_speed=640,dash_cd_max=2.6)
     @staticmethod
@@ -482,7 +602,7 @@ UPGRADES=[
       detail=lambda s,p:f"{p.maxhp} → {p.maxhp+25} макс. ОЗ",apply=lambda s,p:(setattr(p,"maxhp",p.maxhp+25),setattr(p,"hp",min(p.maxhp+25,p.hp+25)))),
  dict(id="crit",name="Мёртвая хватка",icon="crit",rar=1,max=5,desc="+12% шанс крита (×2.2).",
       detail=lambda s,p:f"{round(s['crit']*100)}% → {round(min(.65,s['crit']+.12)*100)}%",apply=lambda s,p:s.update(crit=min(.65,s["crit"]+.12))),
- dict(id="pierce",name="Бронебойные",icon="pierce",rar=1,max=4,desc="Пули и дробь пробивают +1 зомби.",
+ dict(id="pierce",name="Бронебойные",icon="pierce",rar=1,max=4,desc="Пули, дробь и осколки пробивают +1 зомби.",
       detail=lambda s,p:f"{s['pierce']} → {s['pierce']+1}",apply=lambda s,p:s.update(pierce=s["pierce"]+1)),
  dict(id="regen",name="Полевой хирург",icon="regen",rar=1,max=4,desc="Регенерация +0.8 ОЗ/с.",
       detail=lambda s,p:f"{fmt(s['regen'])} → {fmt(s['regen']+.8)} ОЗ/с",apply=lambda s,p:s.update(regen=s["regen"]+.8)),
@@ -490,7 +610,7 @@ UPGRADES=[
       detail=lambda s,p:f"замедление {45+8*s['frost']}%",apply=lambda s,p:s.update(frost=s["frost"]+1)),
  dict(id="dash",name="Штурмовой рывок",icon="dash",rar=1,max=2,desc="Перезарядка рывка −22%.",
       detail=lambda s,p:f"{fmt(s['dash_cd_max'])}с → {fmt(max(.9,s['dash_cd_max']*.78))}с",apply=lambda s,p:s.update(dash_cd_max=max(.9,s["dash_cd_max"]*.78))),
- dict(id="multi",name="Дополнительный ствол",icon="multi",rar=2,max=3,desc="+1 пуля / +2 дроби / шире дуга молота.",
+ dict(id="multi",name="Дополнительный ствол",icon="multi",rar=2,max=3,desc="+1 снаряд / +2 дроби / шире дуга молота.",
       detail=lambda s,p:f"{s['bullets']} → {s['bullets']+1}",apply=lambda s,p:s.update(bullets=s["bullets"]+1)),
  dict(id="explosive",name="Осколочные",icon="boom",rar=2,max=3,desc="Попадания снарядов детонируют по площади.",
       detail=lambda s,p:f"радиус {55+15*(s['explosive']+1)}",apply=lambda s,p:s.update(explosive=s["explosive"]+1)),
@@ -512,23 +632,26 @@ class Game:
         self.best,self.diff_idx,self.muted,self.cls_idx=load_save()
         self.state="menu"; self.player=Player(self.cls_idx)
         self.zombies=[]; self.bullets=[]; self.acid=[]; self.gems=[]; self.medkits=[]; self.particles=[]; self.floaters=[]; self.swings=[]
+        self.allies=[]; self.orbs=[]; self.clouds=[]; self.pandemic_t=0
         self.stacks={u["id"]:0 for u in UPGRADES}
         self.cam_x,self.cam_y=WORLD_W/2,WORLD_H/2; self.trauma=self.shake_x=self.shake_y=0
         self.score=self.kills=0; self.time=self.game_t=self.real_t=0; self.chain=self.chain_t=0; self.gem_pitch=self.gem_pitch_t=0
         self.wave=dict(n=0,t=0,dur=1,inter=1.4,spawn_t=1,boss=None,flavor="")
         self.dying=False; self.death_t=0; self.resume_ramp=0; self.boss_slow=0; self.hurt_flash=0; self.hint_t=0; self.hb_t=0
         self.moan_t=rand(6,12); self.last_hit="walker"; self.ann=None; self.toast_msg=None; self.offers=[]; self.cards=[]; self.lu_t=0
-        self.pulse_fx=0; self.menu_buttons=[]; self.class_cards=[]; self.pause_buttons=[]; self.over_buttons=[]
+        self.pulse_fx=0; self.freeze_fx=0; self.menu_buttons=[]; self.class_cards=[]; self.pause_buttons=[]; self.over_buttons=[]
         self.mouse=(self.W//2,self.H//2); self.hash={}; self.over_record=False
         self.rebuild_fx(); self.build_menu_buttons(); self.setup_menu(); self.apply_mute()
     def rebuild_fx(self):
         self.W,self.H=self.screen.get_size()
         self.dark=pygame.Surface((self.W,self.H),pygame.SRCALPHA)
         self.vig=pygame.Surface((self.W,self.H),pygame.SRCALPHA); self.hvig=pygame.Surface((self.W,self.H),pygame.SRCALPHA)
+        self.frost=pygame.Surface((self.W,self.H),pygame.SRCALPHA); self.frost.fill((140,220,255,26))
         cx,cy=self.W/2,self.H/2
         for i in range(50):
             t=i/50; f=.55+t*.55; r=pygame.Rect(int(cx-cx*f*1.3),int(cy-cy*f*1.3),int(self.W*f*1.3),int(self.H*f*1.3))
             pygame.draw.ellipse(self.vig,(3,6,3,int(130*t*t)),r,12); pygame.draw.ellipse(self.hvig,(217,4,25,int(160*t*t)),r,12)
+            pygame.draw.ellipse(self.frost,(190,240,255,int(120*t*t)),r,12)
         self.grain=pygame.Surface((self.W,self.H),pygame.SRCALPHA); R=random.Random(7)
         for _ in range(3200): self.grain.set_at((R.randint(0,self.W-1),R.randint(0,self.H-1)),(255,255,255,R.randint(6,16)) if R.random()<.5 else (0,0,0,R.randint(6,16)))
     def resize(self,w,h):
@@ -549,15 +672,15 @@ class Game:
     def toggle_mute(self): self.muted=not self.muted; self.apply_mute(); write_save(self.best,self.diff_idx,self.muted,self.cls_idx)
     def set_state(self,s): self.state=s; pygame.mouse.set_visible(s!="playing")
     def start_game(self):
-        for a in (self.zombies,self.bullets,self.acid,self.gems,self.medkits,self.particles,self.floaters,self.swings): a.clear()
+        for a in (self.zombies,self.bullets,self.acid,self.gems,self.medkits,self.particles,self.floaters,self.swings,self.allies,self.orbs,self.clouds): a.clear()
         self.decal.fill((0,0,0,0)); self.player=Player(self.cls_idx); self.stacks={u["id"]:0 for u in UPGRADES}
-        self.score=self.kills=0; self.time=self.game_t=0; self.chain=self.chain_t=0; self.gem_pitch=0
+        self.score=self.kills=0; self.time=self.game_t=0; self.chain=self.chain_t=0; self.gem_pitch=0; self.pandemic_t=0
         self.wave=dict(n=0,t=0,dur=1,inter=1.4,spawn_t=1,boss=None,flavor="")
-        self.dying=False; self.death_t=0; self.resume_ramp=0; self.boss_slow=0; self.trauma=0; self.hurt_flash=0; self.hint_t=11; self.hb_t=0; self.pulse_fx=0
-        self.cam_x,self.cam_y=self.player.x,self.player.y; self.ann=None; self.set_state("playing")
+        self.dying=False; self.death_t=0; self.resume_ramp=0; self.boss_slow=0; self.trauma=0; self.hurt_flash=0; self.hint_t=11; self.hb_t=0
+        self.pulse_fx=0; self.freeze_fx=0; self.cam_x,self.cam_y=self.player.x,self.player.y; self.ann=None; self.set_state("playing")
         self.toast(f"{self.player.C['name']} · [E] {self.player.C['ab']}")
     def to_menu(self):
-        for a in (self.zombies,self.bullets,self.acid,self.gems,self.medkits,self.particles,self.floaters,self.swings): a.clear()
+        for a in (self.zombies,self.bullets,self.acid,self.gems,self.medkits,self.particles,self.floaters,self.swings,self.allies,self.orbs,self.clouds): a.clear()
         self.decal.fill((0,0,0,0)); self.setup_menu(); self.build_menu_buttons(); self.set_state("menu")
     def setup_menu(self):
         self.cam_x,self.cam_y=WORLD_W/2,WORLD_H/2
@@ -571,12 +694,16 @@ class Game:
         if self.over_record: self.best=self.score
         write_save(self.best,self.diff_idx,self.muted,self.cls_idx); self.build_over_buttons(); self.sfx("over")
     def build_menu_buttons(self):
-        W,H=self.W,self.H; compact=H<680; left=max(36,W//2-580); top=max(24,(H-640)//2)
-        self.menu_top=top; self.menu_left=left; self.compact=compact
-        cy=top+(236 if compact else 252); ch=132 if compact else 148; cw=148; gap=8
-        self.class_cards=[dict(rect=pygame.Rect(left+i*(cw+gap),cy,cw,ch),idx=i) for i in range(4)]
-        dy=cy+ch+14; self.menu_buttons=[dict(rect=pygame.Rect(left+i*180,dy,168,56),idx=i) for i in range(3)]
-        self.start_rect=pygame.Rect(left,dy+70,320,54); self.ctrl_y=dy+138
+        W,H=self.W,self.H; comp=H<680; left=max(36,W//2-580); top=max(24,(H-700)//2)
+        self.menu_top=top; self.menu_left=left; self.compact=comp
+        fs=52 if comp else 64
+        ty=top+(224 if comp else 268); th=104 if comp else 118; tw=86; gap=5
+        self.class_cards=[dict(rect=pygame.Rect(left+i*(tw+gap),ty,tw,th),idx=i) for i in range(7)]
+        self.detail_y=ty+th+6; dh=84 if comp else 92
+        dy=self.detail_y+dh+10
+        self.menu_buttons=[dict(rect=pygame.Rect(left+i*180,dy,168,50 if comp else 56),idx=i) for i in range(3)]
+        self.start_rect=pygame.Rect(left,dy+(58 if comp else 66),340,48 if comp else 52); self.ctrl_y=self.start_rect.bottom+10
+        self.title_fs=fs
     def build_pause_buttons(self):
         cx,y=self.W//2,self.H//2+150
         self.pause_buttons=[dict(rect=pygame.Rect(cx-260,y,180,50),label="▸ ПРОДОЛЖИТЬ",kind="primary",act="resume"),
@@ -610,7 +737,7 @@ class Game:
         if len(self.gems)>240: self.player.xp+=self.gems.pop(0)[2]
         self.gems.append([x+rand(-10,10),y+rand(-10,10),v,rand(0,TAU),0,0,0])
     def add_p(self,p):
-        if len(self.particles)>700: self.particles.pop(0)
+        if len(self.particles)>760: self.particles.pop(0)
         self.particles.append(p)
     def blood(self,x,y,a,n,spd=180):
         for _ in range(n):
@@ -620,6 +747,17 @@ class Game:
         for _ in range(n):
             a=rand(0,TAU); s=rand(90,320)
             self.add_p(dict(t="spark",x=x,y=y,vx=math.cos(a)*s,vy=math.sin(a)*s,life=rand(.1,.3),max=.3,col=col,layer=1))
+    def link(self,x1,y1,x2,y2,col):
+        self.add_p(dict(t="link",x=x1,y=y1,x2=x2,y2=y2,life=.3,max=.3,col=col,layer=1))
+    def flakes(self,x,y,n,spread=40):
+        for _ in range(n):
+            a=rand(0,TAU); s=rand(10,70)
+            self.add_p(dict(t="flake",x=x+rand(-spread,spread),y=y+rand(-spread,spread),vx=math.cos(a)*s,vy=math.sin(a)*s,
+                            life=rand(.6,1.4),max=1.4,size=rand(1.5,3),layer=1))
+    def motes(self,x,y,n,spread,col):
+        for _ in range(n):
+            self.add_p(dict(t="mote",x=x+rand(-spread,spread),y=y+rand(-spread,spread),vx=rand(-14,14),vy=-rand(8,26),
+                            life=rand(.7,1.5),max=1.5,size=rand(1.5,3.4),col=col,layer=1))
     def smoke(self,x,y,n):
         for _ in range(n):
             a=rand(0,TAU); s=rand(10,60)
@@ -634,6 +772,8 @@ class Game:
         self.floaters.append(dict(x=x+rand(-6,6),y=y,txt=t,col=c,size=s,life=.85,max=.85))
     def stamp_blood(self,x,y,r,a=110):
         s=pygame.Surface((int(r*2)+2,int(r*2)+2),pygame.SRCALPHA); pygame.draw.circle(s,(96,13,19,a),(int(r)+1,int(r)+1),int(r)); self.decal.blit(s,(x-r-1,y-r-1))
+    def stamp_frost(self,x,y,r):
+        s=pygame.Surface((int(r*2)+2,int(r*2)+2),pygame.SRCALPHA); pygame.draw.circle(s,(150,225,255,60),(int(r)+1,int(r)+1),int(r)); self.decal.blit(s,(x-r-1,y-r-1))
     def stamp_corpse(self,z):
         r=z.r; pool=pygame.Surface((int(r*4),int(r*4)),pygame.SRCALPHA)
         for i in range(16,0,-1): pygame.draw.circle(pool,(96,13,19,int(140*(1-i/16))),(int(r*2),int(r*2)),int(r*1.9*i/16))
@@ -645,6 +785,26 @@ class Game:
         b=pygame.transform.rotate(b,-math.degrees(z.ang)+rand(-25,25)); self.decal.blit(b,(z.x-b.get_width()//2,z.y-b.get_height()//2))
     def chain_mult(self):
         c=self.chain; return 3 if c>=35 else 2.5 if c>=22 else 2 if c>=12 else 1.5 if c>=5 else 1
+    def poison(self,z,dps,dur,contagious):
+        z.poison_t=max(z.poison_t,dur); z.poison_dps=max(z.poison_dps,dps)
+        if contagious: z.contagious=True
+        if z.ptick<=0: z.ptick=.55
+    def freeze_zombie(self,z,dur,quiet=False):
+        z.freeze_t=max(z.freeze_t,dur); z.chill=0; z.chill_t=0
+        self.sparks(z.x,z.y,5,ICE_L); self.ring(z.x,z.y,z.r*2.3,ICE,2,.3); self.stamp_frost(z.x,z.y,z.r*1.2)
+        if not quiet and gate("frz",.09): self.sfx("cryo",.4)
+    def apply_nova(self,z,dur=10.0):
+        self.freeze_zombie(z,dur,quiet=True)
+        z.nova_t=dur; z.nova_tick=1.0; z.nova_dmg=1; z.nova_n=0
+    def nova_hit(self,z,dmg):
+        tier=int(math.log2(max(1,dmg)))
+        self.damage_zombie(z,dmg,rand(0,TAU),knock=0,raw=True,fsize=min(32,13+tier*2))
+        self.freeze_fx=max(self.freeze_fx,.2)
+        if z.dead: return
+        self.sparks(z.x,z.y,3+min(9,tier),ICE_L); self.ring(z.x,z.y,z.r*1.9,ICE,2,.25)
+        if tier>=6: self.flakes(z.x,z.y,4,z.r); self.trauma=min(1,self.trauma+.1)
+        if gate("nova",.05): self.sfx("shatter",min(1.,.25+dmg/300))
+        if dmg>=128 and gate("nboom",.2): self.sfx("boom",.3)
     def fire(self):
         p,s,C=self.player,self.player.stats,self.player.C; w=C["weapon"]; base=p.aim
         if w=="hammer":
@@ -667,19 +827,64 @@ class Game:
                                            AMBER if crit else (255,224,170),life=.42,knock=70))
             self.sparks(p.x+math.cos(base)*30,p.y+math.sin(base)*30,7,(255,212,121)); self.smoke(p.x+math.cos(base)*30,p.y+math.sin(base)*30,2)
             self.trauma=min(1,self.trauma+.14); self.sfx("shotgun"); p.recoil=1; p.flash_t=.08; return
+        if w=="cryo":
+            for i in range(s["bullets"]):
+                a=base+(i-(s["bullets"]-1)/2)*.1+rand(-.02,.02); crit=random.random()<s["crit"]; sp=rand(580,660)
+                self.bullets.append(Bullet(p.x+math.cos(base)*26,p.y+math.sin(base)*26,math.cos(a)*sp,math.sin(a)*sp,
+                                           s["damage"]*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],
+                                           AMBER if crit else ICE_L,life=.85,knock=60,kind="cryo"))
+            self.sparks(p.x+math.cos(base)*30,p.y+math.sin(base)*30,3,ICE_L); self.flakes(p.x+math.cos(base)*28,p.y+math.sin(base)*28,2,8)
+            p.recoil=1; p.flash_t=.06; self.trauma=min(1,self.trauma+.04)
+            if gate("cr",.04): self.sfx("cryo")
+            return
+        if w=="venom":
+            n=s["bullets"]; perp=base+math.pi/2
+            for i in range(n):
+                off=(i-(n-1)/2)*7; a=base+(i-(n-1)/2)*.05+rand(-.015,.015)
+                crit=random.random()<s["crit"]; sp=rand(600,660)
+                bx=p.x+math.cos(base)*24+math.cos(perp)*off; by=p.y+math.sin(base)*24+math.sin(perp)*off
+                self.bullets.append(Bullet(bx,by,math.cos(a)*sp,math.sin(a)*sp,
+                                           s["damage"]*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],
+                                           AMBER if crit else VENOM,life=.85,knock=55,kind="venom"))
+            self.sparks(p.x+math.cos(base)*30,p.y+math.sin(base)*30,4,VENOM); self.motes(p.x+math.cos(base)*28,p.y+math.sin(base)*28,2,7,VENOM)
+            p.recoil=1; p.flash_t=.06; self.trauma=min(1,self.trauma+.05)
+            if gate("vn",.04): self.sfx("venom")
+            return
+        if w=="orb":
+            self.orbs.append(Orb(p.x+math.cos(base)*26,p.y+math.sin(base)*26,base,s["damage"],250))
+            self.sparks(p.x+math.cos(base)*28,p.y+math.sin(base)*28,5,MAGE); self.ring(p.x+math.cos(base)*26,p.y+math.sin(base)*26,26,MAGE,3,.3)
+            p.recoil=1; p.flash_t=.09; self.trauma=min(1,self.trauma+.08); self.sfx("orb")
+            return
         n=s["bullets"]
         for i in range(n):
             a=base+(i-(n-1)/2)*(.09 if w=="dart" else .11)+rand(-.02,.02); crit=random.random()<s["crit"]
             col=TOXIC if w=="dart" else ((255,122,46) if s["explosive"] else (127,232,255) if s["frost"] else AMBER if crit else (255,233,176))
             self.bullets.append(Bullet(p.x+math.cos(base)*26,p.y+math.sin(base)*26,math.cos(a)*s["bullet_speed"],math.sin(a)*s["bullet_speed"],
-                                       s["damage"]*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],col,life=.8 if w=="dart" else .9))
+                                       s["damage"]*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],col,
+                                       life=.8 if w=="dart" else .9,kind=w))
         self.sparks(p.x+math.cos(base)*32,p.y+math.sin(base)*32,3,(255,212,121) if w!="dart" else TOXIC)
         p.recoil=1; p.flash_t=.06; self.trauma=min(1,self.trauma+.05)
         if gate("sh",.03): self.sfx("shoot",.8 if w=="dart" else 1)
     def use_ability(self):
         p,s,C=self.player,self.player.stats,self.player.C
         if self.state!="playing" or self.dying or p.ab_cd>0: return
-        p.ab_cd=p.ab_max; cid=C["id"]
+        cid=C["id"]
+        if cid=="mage":
+            if len(self.allies)>=5: self.toast("СОЮЗНИКОВ УЖЕ 5 — МАКСИМУМ"); self.sfx("tick"); return
+            wx=self.cam_x+(self.mouse[0]-self.W/2); wy=self.cam_y+(self.mouse[1]-self.H/2)
+            cand=sorted((z for z in self.zombies if not z.dead),key=lambda z:math.hypot(z.x-wx,z.y-wy))[:5-len(self.allies)]
+            if not cand: self.toast("НЕТ ЦЕЛЕЙ ДЛЯ ПОДЧИНЕНИЯ"); self.sfx("tick"); return
+            p.ab_cd=p.ab_max
+            for z in cand:
+                if self.wave["boss"] is z: self.wave["boss"]=None
+                a=Ally(z); self.allies.append(a); self.zombies.remove(z)
+                self.link(p.x,p.y,a.x,a.y,MAGE); self.ring(a.x,a.y,a.r*2.6,MAGE,4,.5)
+                self.sparks(a.x,a.y,10,MAGE); self.motes(a.x,a.y,6,a.r,MAGE)
+                self.floater(a.x,a.y-a.r-14,"СОЮЗНИК",MAGE,15)
+            self.ring(p.x,p.y,150,MAGE,5,.5); self.trauma=min(1,self.trauma+.3); self.sfx("charm")
+            self.floater(p.x,p.y-44,f"ПОДЧИНЕНО: {len(cand)}",MAGE,18)
+            return
+        p.ab_cd=p.ab_max
         if cid=="tank":
             R=230; self.ring(p.x,p.y,R,AMBER,7,.5); self.ring(p.x,p.y,R*.6,BONE,4,.4); self.smoke(p.x,p.y,10); self.trauma=1; self.sfx("slam")
             for _ in range(10):
@@ -687,18 +892,17 @@ class Game:
             n=0
             for z in self.hash_query(p.x,p.y,R+50):
                 if z.dead: continue
-                d=math.hypot(z.x-p.x,z.y-p.y)
-                if d<R+z.r:
+                if math.hypot(z.x-p.x,z.y-p.y)<R+z.r:
                     res=.35 if z.type=="boss" else .7 if z.type=="brute" else 1
                     z.stun_t=max(z.stun_t,2.6*res); n+=1
-                    self.damage_zombie(z,s["damage"]*.6,math.atan2(z.y-p.y,z.x-p.x),knock=320)
-                    self.sparks(z.x,z.y,4,AMBER)
+                    self.damage_zombie(z,s["damage"]*.6,math.atan2(z.y-p.y,z.x-p.x),knock=320); self.sparks(z.x,z.y,4,AMBER)
             self.floater(p.x,p.y-40,f"ОГЛУШЕНО: {n}",AMBER,16)
         elif cid=="hunter":
             for k in range(20):
                 a=k/20*TAU+rand(-.03,.03); crit=random.random()<s["crit"]
                 self.bullets.append(Bullet(p.x+math.cos(a)*22,p.y+math.sin(a)*22,math.cos(a)*640,math.sin(a)*640,
-                                           s["damage"]*1.2*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],AMBER if crit else (255,224,170),life=.5,knock=90))
+                                           s["damage"]*1.2*(s["crit_mult"] if crit else 1),crit,s["pierce"],s["ricochet"],
+                                           AMBER if crit else (255,224,170),life=.5,knock=90))
             self.ring(p.x,p.y,120,AMBER,5,.35); self.sparks(p.x,p.y,16,(255,212,121)); self.smoke(p.x,p.y,5)
             self.trauma=min(1,self.trauma+.5); self.sfx("shotgun"); self.sfx("boom",.5); p.flash_t=.1
         elif cid=="medic":
@@ -709,9 +913,29 @@ class Game:
             for z in self.hash_query(p.x,p.y,R+60):
                 if z.dead: continue
                 if math.hypot(z.x-p.x,z.y-p.y)<R+z.r:
-                    z.poison_t=max(z.poison_t,6); z.poison_dps=max(z.poison_dps,dps); n+=1
-                    self.sparks(z.x,z.y,3,TOXIC)
+                    self.poison(z,dps,6,False); n+=1; self.sparks(z.x,z.y,3,TOXIC)
             self.floater(p.x,p.y-52,f"ЯД: {n}",TOXIC,14)
+        elif cid=="glacier":
+            n=0; R=math.hypot(self.W,self.H)/2
+            for z in self.zombies:
+                if z.dead: continue
+                sx,sy=self.w2s(z.x,z.y)
+                if -z.r<=sx<=self.W+z.r and -z.r<=sy<=self.H+z.r: self.apply_nova(z,10.0); n+=1
+            self.freeze_fx=.85; self.trauma=min(1,self.trauma+.55); self.sfx("freeze")
+            self.ring(p.x,p.y,R,ICE_L,7,.8); self.ring(p.x,p.y,R*.66,ICE,4,.65); self.ring(p.x,p.y,R*.33,(230,250,255),3,.5)
+            self.flakes(p.x,p.y,46,max(self.W,self.H)//2)
+            for _ in range(14):
+                a=rand(0,TAU); d=rand(60,R*.8); self.stamp_frost(p.x+math.cos(a)*d,p.y+math.sin(a)*d,rand(8,20))
+            self.floater(p.x,p.y-42,f"ЗАМОРОЖЕНО: {n}",ICE_L,18); self.floater(p.x,p.y-64,"УРОН ×2 КАЖДУЮ СЕК",ICE,14)
+        elif cid=="venom":
+            wx=self.cam_x+(self.mouse[0]-self.W/2); wy=self.cam_y+(self.mouse[1]-self.H/2)
+            d=min(430,math.hypot(wx-p.x,wy-p.y)); a=math.atan2(wy-p.y,wx-p.x)
+            cx,cy=p.x+math.cos(a)*d,p.y+math.sin(a)*d
+            self.clouds.append(dict(x=cx,y=cy,r=190,life=7.,max=7.,dps=12+s["damage"]*.5))
+            self.pandemic_t=8.
+            self.link(p.x,p.y,cx,cy,VENOM); self.ring(cx,cy,190,VENOM,6,.6); self.motes(cx,cy,26,150,VENOM)
+            self.trauma=min(1,self.trauma+.25); self.sfx("venom"); self.sfx("pulse",.6)
+            self.floater(cx,cy-40,"ПАНДЕМИЯ",VENOM,20)
         else:
             p.buff_t=3.5; self.ring(p.x,p.y,60,CYAN,4,.4); self.sfx("dash"); self.floater(p.x,p.y-30,"АДРЕНАЛИН",CYAN,15)
     def explode(self,x,y):
@@ -721,20 +945,30 @@ class Game:
         for z in self.hash_query(x,y,r+40):
             if not z.dead and math.hypot(z.x-x,z.y-y)<r+z.r:
                 self.damage_zombie(z,dmg*(1-math.hypot(z.x-x,z.y-y)/(r+z.r)*.5),math.atan2(z.y-y,z.x-x),knock=120)
-    def damage_zombie(self,z,dmg,ang,crit=False,knock=None):
+    def damage_zombie(self,z,dmg,ang,crit=False,knock=None,raw=False,fsize=0):
+        frozen=z.freeze_t>0
+        if frozen and not raw: dmg*=1.4
         z.hp-=dmg; z.flash=1
         res=.1 if z.type=="boss" else .35 if z.type=="brute" else 1
-        kn=(self.player.stats["knock"] if knock is None else knock)*res
+        kn=(self.player.stats["knock"] if knock is None else knock)*res*(.35 if frozen else 1)
         z.kx+=math.cos(ang)*kn; z.ky+=math.sin(ang)*kn
-        if self.player.stats["frost"]>0: z.slow_t=1+.4*(self.player.stats["frost"]-1)
-        self.floater(z.x,z.y-z.r-6,str(round(dmg)),AMBER if crit else BONE,18 if crit else 13)
-        self.blood(z.x,z.y,ang,8 if crit else 5)
-        if gate("ht",.04): self.sfx("hit")
+        if self.player.stats["frost"]>0 and not raw: z.slow_t=1+.4*(self.player.stats["frost"]-1)
+        self.floater(z.x,z.y-z.r-6,str(round(dmg)),AMBER if crit else ICE_L if frozen else BONE,fsize or (18 if crit else 13))
+        if not raw:
+            if frozen: self.sparks(z.x,z.y,3,ICE_L)
+            self.blood(z.x,z.y,ang,(8 if crit else 5) if not frozen else 3)
+            if gate("ht",.04): self.sfx("hit")
         if z.hp<=0 and not z.dead: self.kill_zombie(z,ang)
     def kill_zombie(self,z,ang):
         z.dead=True; self.kills+=1; self.chain+=1; self.chain_t=2.2
         pts=round(z.score*self.chain_mult()*DIFFS[self.diff_idx]["score"]); self.score+=pts
-        self.floater(z.x,z.y-z.r-20,f"+{pts}",AMBER,12); self.blood(z.x,z.y,ang,16,260); self.stamp_corpse(z); self.smoke(z.x,z.y,2)
+        self.floater(z.x,z.y-z.r-20,f"+{pts}",AMBER,12)
+        if z.freeze_t>0:
+            self.sparks(z.x,z.y,14,ICE_L); self.flakes(z.x,z.y,8,z.r); self.ring(z.x,z.y,z.r*2.6,ICE,3,.35)
+            self.blood(z.x,z.y,ang,6,200); self.sfx("shatter")
+        else: self.blood(z.x,z.y,ang,16,260)
+        if z.poison_t>0: self.motes(z.x,z.y,6,z.r,VENOM if z.contagious else TOXIC)
+        self.stamp_corpse(z); self.smoke(z.x,z.y,2)
         if z.type=="boss":
             for _ in range(10): self.spawn_gem(z.x+rand(-40,40),z.y+rand(-40,40),4)
             self.medkits.append([z.x+50,z.y,rand(0,TAU)]); self.medkits.append([z.x-50,z.y,rand(0,TAU)])
@@ -857,7 +1091,7 @@ class Game:
                 if e.key in (pygame.K_r,pygame.K_RETURN): self.start_game()
             elif self.state=="menu":
                 if e.key==pygame.K_RETURN: self.start_game()
-                i={pygame.K_1:0,pygame.K_2:1,pygame.K_3:2,pygame.K_4:3}.get(e.key)
+                i={pygame.K_1:0,pygame.K_2:1,pygame.K_3:2,pygame.K_4:3,pygame.K_5:4,pygame.K_6:5,pygame.K_7:6}.get(e.key)
                 if i is not None: self.cls_idx=i; write_save(self.best,self.diff_idx,self.muted,self.cls_idx); self.sfx("tick")
         if e.type==pygame.MOUSEBUTTONDOWN and e.button==1:
             pos=e.pos
@@ -908,14 +1142,42 @@ class Game:
         while firing and p.fire_cd<=0 and shots<3: self.fire(); p.fire_cd+=1/(s["rate"]*rate_mul); shots+=1
         if p.fire_cd<0: p.fire_cd=0
         for a in ("iframes","hurt_t","flash_t","dash_cd","ab_cd","buff_t","swing_t"): setattr(p,a,max(0,getattr(p,a)-dt))
-        p.recoil=max(0,p.recoil-dt*6)
+        p.recoil=max(0,p.recoil-dt*6); self.pandemic_t=max(0,self.pandemic_t-dt)
         if p.buff_t>0 and random.random()<.5: self.add_p(dict(t="spark",x=p.x+rand(-8,8),y=p.y+rand(-8,8),vx=-p.vx*.2,vy=-p.vy*.2,life=.25,max=.25,col=CYAN,layer=1))
+        if p.C["id"]=="glacier" and random.random()<dt*6: self.flakes(p.x,p.y,1,16)
+        if p.C["id"]=="venom" and random.random()<dt*4: self.motes(p.x,p.y,1,14,VENOM)
+        if p.C["id"]=="mage" and random.random()<dt*4: self.motes(p.x,p.y,1,16,MAGE)
         if p.dash_cd==0 and not p.dash_ready: p.dash_ready=True; self.sfx("ric",.5)
         if s["regen"]: p.hp=min(p.maxhp,p.hp+s["regen"]*dt)
         for i in range(len(self.swings)-1,-1,-1):
             self.swings[i]["t"]-=dt
             if self.swings[i]["t"]<=0: self.swings.pop(i)
-        # пули
+        # облака яда
+        for i in range(len(self.clouds)-1,-1,-1):
+            c=self.clouds[i]; c["life"]-=dt
+            if c["life"]<=0: self.clouds.pop(i); continue
+            if random.random()<dt*14: self.motes(c["x"],c["y"],1,c["r"]*.8,VENOM)
+            for z in self.hash_query(c["x"],c["y"],c["r"]+40):
+                if not z.dead and math.hypot(z.x-c["x"],z.y-c["y"])<c["r"]+z.r:
+                    self.poison(z,c["dps"],2.6,True)
+        # шары мага
+        for i in range(len(self.orbs)-1,-1,-1):
+            o=self.orbs[i]; o.life-=dt
+            if o.life<=0:
+                self.sparks(o.x,o.y,8,MAGE); self.ring(o.x,o.y,o.r*2,MAGE,3,.3); self.orbs.pop(i); continue
+            prog=clamp((o.max-o.life)/2.2,0,1); o.r=9+25*prog
+            slow=1-.45*prog; o.x+=o.vx*slow*dt; o.y+=o.vy*slow*dt
+            if random.random()<dt*30: self.motes(o.x,o.y,1,o.r*.7,MAGE)
+            if o.x<WALL or o.x>WORLD_W-WALL or o.y<WALL or o.y>WORLD_H-WALL:
+                self.sparks(o.x,o.y,8,MAGE); self.orbs.pop(i); continue
+            for z in self.hash_query(o.x,o.y,o.r+46):
+                if z.dead or id(z) in o.hit: continue
+                if math.hypot(z.x-o.x,z.y-o.y)<o.r+z.r:
+                    o.hit.add(id(z)); dmg=o.dmg0*(o.r/9)
+                    self.damage_zombie(z,dmg,math.atan2(z.y-o.y,z.x-o.x),knock=90+o.r*4)
+                    self.sparks(z.x,z.y,5,MAGE); self.ring(o.x,o.y,o.r*1.5,MAGE,2,.22)
+                    if gate("oh",.06): self.sfx("hit",.7)
+        # снаряды
         for i in range(len(self.bullets)-1,-1,-1):
             b=self.bullets[i]; b.life-=dt
             if b.life<=0: self.bullets.pop(i); continue
@@ -931,7 +1193,12 @@ class Game:
                     if math.hypot(b.x-z.x,b.y-z.y)<z.r+5:
                         b.hit.add(id(z)); a=math.atan2(b.vy,b.vx)
                         if s["explosive"] and not b.exploded: b.exploded=True; self.explode(b.x,b.y)
-                        if p.C["weapon"]=="dart": z.poison_t=max(z.poison_t,2.5); z.poison_dps=max(z.poison_dps,3+s["damage"]*.25)
+                        if b.kind=="dart": self.poison(z,3+s["damage"]*.25,2.5,False)
+                        if b.kind=="venom":
+                            self.poison(z,5+s["damage"]*.55,5.0,True); self.motes(z.x,z.y,3,z.r,VENOM)
+                        if b.kind=="cryo" and z.freeze_t<=0:
+                            z.slow_t=max(z.slow_t,1.4); z.chill_t=3; z.chill+=1
+                            if z.chill>=4: self.freeze_zombie(z,1.6)
                         self.damage_zombie(z,b.dmg,a,crit=b.crit,knock=b.knock)
                         if b.pierce>0: b.pierce-=1
                         elif b.bounce>0:
@@ -954,6 +1221,10 @@ class Game:
             if random.random()<.35: self.add_p(dict(t="acid",x=a["x"],y=a["y"],vx=0,vy=0,life=.3,max=.3,size=rand(2,4),layer=0))
             dead=a["life"]<=0 or a["x"]<WALL or a["x"]>WORLD_W-WALL or a["y"]<WALL or a["y"]>WORLD_H-WALL
             if not dead and not self.dying and math.hypot(a["x"]-p.x,a["y"]-p.y)<p.r+7: self.player_hurt(12,math.atan2(a["vy"],a["vx"]),"spitter"); dead=True
+            if not dead:
+                for al in self.allies:
+                    if math.hypot(a["x"]-al.x,a["y"]-al.y)<al.r+7:
+                        al.hp-=10; al.flash=1; self.sparks(al.x,al.y,4,VIOLET); dead=True; break
             if dead:
                 for _ in range(6): self.add_p(dict(t="acid",x=a["x"]+rand(-8,8),y=a["y"]+rand(-8,8),vx=rand(-40,40),vy=rand(-40,40),life=.4,max=.4,size=rand(2,5),layer=0))
                 self.stamp_blood(a["x"],a["y"],rand(6,10),60); self.acid.pop(i)
@@ -962,30 +1233,59 @@ class Game:
             z=self.zombies[i]
             if z.dead: self.zombies.pop(i); continue
             z.flash=max(0,z.flash-dt*5); z.slow_t=max(0,z.slow_t-dt); z.atk=max(0,z.atk-dt*3); z.stun_t=max(0,z.stun_t-dt)
+            z.freeze_t=max(0,z.freeze_t-dt); z.chill_t=max(0,z.chill_t-dt); z.hit_cd=max(0,z.hit_cd-dt)
+            if z.chill_t<=0: z.chill=0
+            if z.nova_t>0:
+                z.nova_t=max(0,z.nova_t-dt); z.nova_tick-=dt
+                while z.nova_tick<=0 and z.nova_n<10 and not z.dead:
+                    self.nova_hit(z,z.nova_dmg); z.nova_dmg*=2; z.nova_n+=1; z.nova_tick+=1.0
+                if z.dead: self.zombies.pop(i); continue
+                if z.nova_t<=0 or z.nova_n>=10: z.nova_t=0; z.nova_dmg=0
+            frozen=z.freeze_t>0
+            if frozen and random.random()<dt*1.4: self.flakes(z.x,z.y-z.r*.4,1,z.r*.7)
             if z.poison_t>0:
                 z.poison_t-=dt; z.hp-=z.poison_dps*dt; z.ptick-=dt
                 if z.ptick<=0:
-                    z.ptick=.55; self.add_p(dict(t="spark",x=z.x+rand(-z.r,z.r),y=z.y+rand(-z.r,z.r),vx=rand(-15,15),vy=-rand(20,50),life=.4,max=.4,col=TOXIC,layer=1))
-                    if gate("psn",.6): self.floater(z.x,z.y-z.r-4,str(round(z.poison_dps*.55)),TOXIC,11)
+                    z.ptick=.55
+                    self.motes(z.x,z.y,1,z.r*.8,VENOM if z.contagious else TOXIC)
+                    if gate("psn",.6): self.floater(z.x,z.y-z.r-4,str(round(z.poison_dps*.55)),VENOM if z.contagious else TOXIC,11)
+                # цепное заражение
+                if z.contagious:
+                    z.inf_cd-=dt
+                    if z.inf_cd<=0:
+                        z.inf_cd=.55; rad=78*(1.6 if self.pandemic_t>0 else 1)
+                        for o in self.hash_query(z.x,z.y,rad+30):
+                            if o is z or o.dead: continue
+                            if math.hypot(o.x-z.x,o.y-z.y)<rad+o.r:
+                                if o.poison_t<z.poison_t-.2 or o.poison_dps<z.poison_dps or not o.contagious:
+                                    self.poison(o,z.poison_dps,z.poison_t,True); o.inf_cd=.55
+                                    self.link(z.x,z.y,o.x,o.y,VENOM); self.motes(o.x,o.y,2,o.r,VENOM)
+                if z.poison_t<=0: z.contagious=False; z.poison_dps=0
                 if z.hp<=0: self.kill_zombie(z,rand(0,TAU)); self.zombies.pop(i); continue
             slow_f=max(.26,.55-.08*(s["frost"]-1)) if z.slow_t>0 else 1
-            dx,dy=p.x-z.x,p.y-z.y; d=math.hypot(dx,dy) or 1; z.ang=math.atan2(dy,dx)
-            mx,my=dx/d,dy/d; sp=z.spd*slow_f*(0 if z.stun_t>0 else 1)
+            tx,ty,tref=p.x,p.y,None; bd=math.hypot(p.x-z.x,p.y-z.y)
+            for al in self.allies:
+                d2=math.hypot(al.x-z.x,al.y-z.y)
+                if d2<bd: bd,tx,ty,tref=d2,al.x,al.y,al
+            dx,dy=tx-z.x,ty-z.y; d=math.hypot(dx,dy) or 1; z.ang=math.atan2(dy,dx)
+            mx,my=dx/d,dy/d; sp=z.spd*slow_f*(0 if (z.stun_t>0 or frozen) else 1)
             strafe=math.sin(self.game_t*1.7+z.seed)*.35; px,py=-my,mx; mx+=px*strafe; my+=py*strafe
-            if z.stun_t<=0:
+            if frozen: mx=my=0
+            elif z.stun_t<=0:
                 if z.type=="spitter":
                     if d<260: mx,my=-dx/d,-dy/d
                     elif d<400:
                         sg=1 if math.sin(z.seed)>0 else -1; mx,my=px*sg,py*sg; sp*=.6
                     z.spit_t-=dt; z.charge=1-z.spit_t/.5 if 0<z.spit_t<=.5 else 0
                     if z.spit_t<=0 and d<560:
-                        tx,ty=p.x+p.vx*.25,p.y+p.vy*.25; ta=math.atan2(ty-z.y,tx-z.x)
+                        txx,tyy=(tx+p.vx*.25,ty+p.vy*.25) if tref is None else (tx,ty)
+                        ta=math.atan2(tyy-z.y,txx-z.x)
                         self.acid.append(dict(x=z.x+math.cos(ta)*z.r,y=z.y+math.sin(ta)*z.r,vx=math.cos(ta)*270,vy=math.sin(ta)*270,life=2.4))
                         z.spit_t=rand(2.4,3.1); self.sfx("spit")
                 if z.type=="boss":
                     if z.windup>0:
                         z.windup-=dt; sp=0
-                        if z.windup<=0: z.charge_t=.75; z.charge_dir=math.atan2(p.y-z.y,p.x-z.x); self.sfx("roar")
+                        if z.windup<=0: z.charge_t=.75; z.charge_dir=math.atan2(ty-z.y,tx-z.x); self.sfx("roar")
                     elif z.charge_t>0:
                         z.charge_t-=dt; mx,my=math.cos(z.charge_dir),math.sin(z.charge_dir); sp=430
                         if random.random()<.4: self.smoke(z.x,z.y,1)
@@ -999,12 +1299,58 @@ class Game:
                 if o is z or o.dead: continue
                 ddx,ddy=z.x-o.x,z.y-o.y; dd=math.hypot(ddx,ddy); mn=z.r+o.r-4
                 if 0<dd<mn: f=(mn-dd)/mn; sx+=ddx/dd*f; sy+=ddy/dd*f
+            if frozen: sx*=.25; sy*=.25
             z.kx-=z.kx*8*dt; z.ky-=z.ky*8*dt
             z.x=clamp(z.x+(mx*sp+z.kx+sx*90)*dt,WALL+z.r,WORLD_W-WALL-z.r); z.y=clamp(z.y+(my*sp+z.ky+sy*90)*dt,WALL+z.r,WORLD_H-WALL-z.r)
-            z.phase+=dt*(sp*.09+2)
-            if not self.dying and z.stun_t<=0 and d<z.r+p.r-2:
-                self.player_hurt(z.dmg,math.atan2(p.y-z.y,p.x-z.x),z.type); z.atk=1; z.kx-=dx/d*140; z.ky-=dy/d*140
-        # кристаллы
+            if not frozen: z.phase+=dt*(sp*.09+2)
+            if z.stun_t<=0 and not frozen and d<z.r+(tref.r if tref else p.r)-2:
+                if tref is not None:
+                    if z.hit_cd<=0:
+                        z.hit_cd=.8; tref.hp-=z.dmg*.55; tref.flash=1; z.atk=1
+                        self.sparks(tref.x,tref.y,4,MAGE); self.blood(tref.x,tref.y,math.atan2(tref.y-z.y,tref.x-z.x),3,140)
+                        if gate("ah",.12): self.sfx("hit",.5)
+                elif not self.dying:
+                    self.player_hurt(z.dmg,math.atan2(p.y-z.y,p.x-z.x),z.type); z.atk=1
+                z.kx-=dx/d*140; z.ky-=dy/d*140
+        # союзники
+        for i in range(len(self.allies)-1,-1,-1):
+            al=self.allies[i]
+            al.flash=max(0,al.flash-dt*5); al.atk_cd=max(0,al.atk_cd-dt)
+            if al.hp<=0:
+                self.sparks(al.x,al.y,14,MAGE); self.ring(al.x,al.y,al.r*2.4,MAGE,3,.4); self.motes(al.x,al.y,8,al.r,MAGE)
+                self.floater(al.x,al.y-al.r-10,"СОЮЗНИК ПАЛ",MAGE,13); self.sfx("death",.6); self.allies.pop(i); continue
+            tgt,bd=None,1e9
+            for z in self.zombies:
+                if z.dead: continue
+                d2=math.hypot(z.x-al.x,z.y-al.y)
+                if d2<bd: bd,tgt=d2,z
+            if tgt is not None:
+                tx,ty=tgt.x,tgt.y; al.ang=math.atan2(ty-al.y,tx-al.x)
+                if bd<al.r+tgt.r+2:
+                    if al.atk_cd<=0:
+                        al.atk_cd=.6
+                        self.damage_zombie(tgt,al.dmg,al.ang,knock=170)
+                        self.sparks(tgt.x,tgt.y,5,MAGE); self.ring(al.x,al.y,al.r*1.6,MAGE,2,.2)
+                    mvx=mvy=0
+                else: mvx,mvy=math.cos(al.ang),math.sin(al.ang)
+            else:
+                d2=math.hypot(p.x-al.x,p.y-al.y); al.ang=math.atan2(p.y-al.y,p.x-al.x)
+                mvx,mvy=(math.cos(al.ang),math.sin(al.ang)) if d2>80 else (0,0)
+            sx=sy=0
+            for o in self.hash_query(al.x,al.y,al.r+30):
+                if o.dead: continue
+                ddx,ddy=al.x-o.x,al.y-o.y; dd=math.hypot(ddx,ddy); mn=al.r+o.r-4
+                if 0<dd<mn: f=(mn-dd)/mn; sx+=ddx/dd*f; sy+=ddy/dd*f
+            for o in self.allies:
+                if o is al: continue
+                ddx,ddy=al.x-o.x,al.y-o.y; dd=math.hypot(ddx,ddy); mn=al.r+o.r
+                if 0<dd<mn: f=(mn-dd)/mn; sx+=ddx/dd*f; sy+=ddy/dd*f
+            al.kx-=al.kx*8*dt; al.ky-=al.ky*8*dt
+            al.x=clamp(al.x+(mvx*al.spd+al.kx+sx*90)*dt,WALL+al.r,WORLD_W-WALL-al.r)
+            al.y=clamp(al.y+(mvy*al.spd+al.ky+sy*90)*dt,WALL+al.r,WORLD_H-WALL-al.r)
+            al.phase+=dt*(al.spd*.09+2)
+            if random.random()<dt*2: self.motes(al.x,al.y-al.r*.5,1,al.r*.6,MAGE)
+        # кристаллы опыта
         for i in range(len(self.gems)-1,-1,-1):
             g=self.gems[i]; g[6]+=dt; d=math.hypot(g[0]-p.x,g[1]-p.y) or 1
             if d<s["magnet"]:
@@ -1025,7 +1371,7 @@ class Game:
                 self.floater(p.x,p.y-26,f"+{round(h)}",TOXIC,15); self.sparkle(m[0],m[1],(255,107,118)); self.toast(f"АПТЕЧКА · +{round(h)} ОЗ"); self.sfx("medkit")
         self.update_particles(dt); self.chain_t-=dt
         if self.chain_t<=0: self.chain=0
-        self.hint_t-=dt; self.hb_t-=dt; self.pulse_fx=max(0,self.pulse_fx-dt)
+        self.hint_t-=dt; self.hb_t-=dt; self.pulse_fx=max(0,self.pulse_fx-dt); self.freeze_fx=max(0,self.freeze_fx-dt)
         if p.hp/p.maxhp<.3 and self.hb_t<=0 and not self.dying: self.hb_t=1.05; self.sfx("heart")
         self.moan_t-=dt
         if self.moan_t<=0:
@@ -1040,8 +1386,12 @@ class Game:
                 if q["t"]=="blood": self.stamp_blood(q["x"],q["y"],q["size"]*.8,90)
                 self.particles.pop(i); continue
             t=q["t"]
-            if t in ("blood","spark","casing","acid"):
+            if t in ("blood","spark","acid"):
                 q["x"]+=q["vx"]*dt; q["y"]+=q["vy"]*dt; q["vx"]*=1-dt*5; q["vy"]*=1-dt*5
+            elif t=="flake":
+                q["x"]+=q["vx"]*dt; q["y"]+=q["vy"]*dt+14*dt; q["vx"]*=1-dt*1.6; q["vy"]*=1-dt*1.6
+            elif t=="mote":
+                q["x"]+=q["vx"]*dt; q["y"]+=q["vy"]*dt; q["vx"]*=1-dt*1.2; q["vy"]*=1-dt*.6
             elif t=="smoke": q["x"]+=q["vx"]*dt; q["y"]+=q["vy"]*dt; q["size"]+=dt*14
     def update_menu(self,dt):
         self.game_t+=dt
@@ -1058,6 +1408,10 @@ class Game:
     def render_world(self):
         sc=self.screen; ox=int(self.W/2-self.cam_x+self.shake_x); oy=int(self.H/2-self.cam_y+self.shake_y)
         sc.blit(self.ground,(ox,oy)); sc.blit(self.decal,(ox,oy))
+        for c in self.clouds:
+            x,y=self.w2s(c["x"],c["y"]); t=clamp(c["life"]/c["max"],0,1)
+            CLOUD_SPR.set_alpha(int(150*min(1,t*2.2))); sc.blit(CLOUD_SPR,(x-190,y-190))
+            pygame.draw.circle(sc,lc(BG,VENOM,.45),(int(x),int(y)),190,2)
         for q in self.particles:
             if q["layer"]!=0: continue
             t=q["life"]/q["max"]; x,y=self.w2s(q["x"],q["y"])
@@ -1071,16 +1425,16 @@ class Game:
             pygame.draw.circle(sc,lc(BG,BLOOD,.2),(int(x),int(y)),14); pygame.draw.rect(sc,BONE,(x-9,y-7,18,14),border_radius=3)
             pygame.draw.rect(sc,BLOOD,(x-2,y-5,4,10)); pygame.draw.rect(sc,BLOOD,(x-5,y-2,10,4))
         for sw in self.swings:
-            t=1-sw["t"]/sw["max"]; x,y=self.w2s(sw["x"],sw["y"])
-            a0=sw["ang"]-sw["arc"]/2; a1=a0+sw["arc"]*t
+            t=1-sw["t"]/sw["max"]; x,y=self.w2s(sw["x"],sw["y"]); a0=sw["ang"]-sw["arc"]/2; a1=a0+sw["arc"]*t
             pts=[(x,y)]+[(x+math.cos(a0+(a1-a0)*k/10)*sw["rng"],y+math.sin(a0+(a1-a0)*k/10)*sw["rng"]) for k in range(11)]
             pygame.draw.polygon(sc,lc(BG,AMBER,.35*(1-t)),pts)
             pygame.draw.line(sc,lc(BG,BONE,.8*(1-t)),(x,y),(x+math.cos(a1)*sw["rng"],y+math.sin(a1)*sw["rng"]),3)
-        ents=sorted((z for z in self.zombies if not z.dead),key=lambda z:z.y); p=self.player
-        show=self.state!="menu" and not self.dying; drawn=False
-        for z in ents:
-            if show and not drawn and z.y>p.y: self.draw_player(); drawn=True
-            self.draw_zombie(z)
+        ents=sorted([("z",z) for z in self.zombies if not z.dead]+[("a",a) for a in self.allies],key=lambda e:e[1].y)
+        p=self.player; show=self.state!="menu" and not self.dying; drawn=False
+        for kind,e in ents:
+            if show and not drawn and e.y>p.y: self.draw_player(); drawn=True
+            if kind=="z": self.draw_zombie(e)
+            else: self.draw_ally(e)
         if show and not drawn: self.draw_player()
         for a in self.acid:
             x,y=self.w2s(a["x"],a["y"]); pygame.draw.circle(sc,lc(BG,VIOLET,.4),(int(x),int(y)),11)
@@ -1088,14 +1442,33 @@ class Game:
         for b in self.bullets:
             x,y=self.w2s(b.x,b.y); pygame.draw.line(sc,b.col,(x-b.vx*.022,y-b.vy*.022),(x,y),4 if b.crit else 3)
             pygame.draw.circle(sc,(255,255,255),(int(x),int(y)),3 if b.crit else 2)
-        if p.flash_t>0 and self.state!="menu" and not self.dying and p.C["weapon"]!="hammer":
+        for o in self.orbs:
+            x,y=self.w2s(o.x,o.y); r=o.r
+            pygame.draw.circle(sc,lc(BG,MAGE,.3),(int(x),int(y)),int(r*1.7))
+            pygame.draw.circle(sc,lc(BG,MAGE,.65),(int(x),int(y)),int(r*1.2))
+            pygame.draw.circle(sc,MAGE,(int(x),int(y)),int(r))
+            pygame.draw.circle(sc,(235,215,255),(int(x-r*.25),int(y-r*.25)),max(2,int(r*.4)))
+            for k in range(5):
+                a=self.real_t*2.2+o.seed+k*TAU/5
+                pygame.draw.circle(sc,(230,200,255),(int(x+math.cos(a)*r*1.45),int(y+math.sin(a)*r*1.45)),2)
+        if p.flash_t>0 and self.state!="menu" and not self.dying and p.C["weapon"] not in ("hammer","orb"):
             a=p.aim; mx,my=self.w2s(p.x+math.cos(a)*34,p.y+math.sin(a)*34); ca,sa=math.cos(a),math.sin(a)
-            pygame.draw.polygon(sc,(255,214,120),[(mx-sa*5,my+ca*5),(mx+ca*16,my+sa*16),(mx+sa*5,my-ca*5),(mx+ca*4,my+sa*4)])
+            col=ICE_L if p.C["weapon"]=="cryo" else VENOM if p.C["weapon"]=="venom" else (255,214,120)
+            pygame.draw.polygon(sc,col,[(mx-sa*5,my+ca*5),(mx+ca*16,my+sa*16),(mx+sa*5,my-ca*5),(mx+ca*4,my+sa*4)])
             pygame.draw.circle(sc,(255,255,255),(int(mx+ca*2),int(my+sa*2)),3)
         for q in self.particles:
             if q["layer"]!=1: continue
             t=q["life"]/q["max"]; x,y=self.w2s(q["x"],q["y"]); tt=q["t"]
             if tt=="spark": pygame.draw.line(sc,lc(BG,q["col"],t),(x,y),(x-q["vx"]*.03,y-q["vy"]*.03),2)
+            elif tt=="link":
+                x2,y2=self.w2s(q["x2"],q["y2"]); pygame.draw.line(sc,lc(BG,q["col"],t*.9),(x,y),(x2,y2),2)
+            elif tt=="mote":
+                pygame.draw.circle(sc,lc(BG,q["col"],min(1,t*1.5)),(int(x),int(y)),max(1,int(q["size"])))
+            elif tt=="flake":
+                c=lc(BG,ICE_L,min(1,t*1.6)); r=max(1,int(q["size"]))
+                pygame.draw.circle(sc,c,(int(x),int(y)),r)
+                if r>1:
+                    pygame.draw.line(sc,c,(x-r-1,y),(x+r+1,y),1); pygame.draw.line(sc,c,(x,y-r-1),(x,y+r+1),1)
             elif tt=="smoke":
                 sz=min(SMOKE,key=lambda k:abs(k-q["size"])); s=SMOKE[sz].copy(); s.set_alpha(int(70*t)); sc.blit(s,(x-sz,y-sz))
             elif tt=="ring": pygame.draw.circle(sc,lc(BG,q["col"],t),(int(x),int(y)),max(1,int(lerp(q["r1"],q["r0"],t))),max(1,int(q["w"]*t+1)))
@@ -1108,6 +1481,7 @@ class Game:
             fx=(i*467+self.real_t*(12+i*4))%(WORLD_W+600)-300; fy=(i*331+math.sin(self.real_t*.1+i)*160)%(WORLD_H+400)-200
             x,y=self.w2s(fx-310,fy-230); self.fog.set_alpha(60+int(30*math.sin(self.real_t*.3+i*2))); sc.blit(self.fog,(x,y))
         sc.blit(self.vig,(0,0))
+        if self.freeze_fx>0: self.frost.set_alpha(int(210*clamp(self.freeze_fx/.85,0,1))); sc.blit(self.frost,(0,0))
         if self.hurt_flash>0: self.hvig.set_alpha(int(self.hurt_flash*255)); sc.blit(self.hvig,(0,0))
         if self.state=="playing" and not self.dying and self.player.hp/self.player.maxhp<.3:
             self.hvig.set_alpha(int(90+70*math.sin(self.real_t*5))); sc.blit(self.hvig,(0,0))
@@ -1124,14 +1498,30 @@ class Game:
         kx,ky=-math.cos(p.aim)*p.recoil*3,-math.sin(p.aim)*p.recoil*3
         self.screen.blit(spr,(x-spr.get_width()//2+kx,y-spr.get_height()//2+ky))
         if cid=="tank":
-            if p.swing_t>0:
-                t=1-p.swing_t/p.swing_dur; a=p.swing_ang-1.05+2.1*t
-            else: a=p.aim+.55
+            a=p.swing_ang-1.05+2.1*(1-p.swing_t/p.swing_dur) if p.swing_t>0 else p.aim+.55
             hx,hy=x+math.cos(a)*34,y+math.sin(a)*34
             pygame.draw.line(self.screen,(70,52,32),(x+math.cos(a)*10,y+math.sin(a)*10),(hx,hy),5)
             pa=a+math.pi/2; px,py=math.cos(pa)*9,math.sin(pa)*9
             pygame.draw.polygon(self.screen,(130,136,120),[(hx+px,hy+py),(hx-px,hy-py),(hx-px+math.cos(a)*12,hy-py+math.sin(a)*12),(hx+px+math.cos(a)*12,hy+py+math.sin(a)*12)])
             pygame.draw.polygon(self.screen,(90,96,82),[(hx+px,hy+py),(hx-px,hy-py),(hx-px+math.cos(a)*4,hy-py+math.sin(a)*4),(hx+px+math.cos(a)*4,hy+py+math.sin(a)*4)])
+        if cid in ("glacier","venom","mage"):
+            col={"glacier":ICE,"venom":VENOM,"mage":MAGE}[cid]
+            a=p.aim; ox,oy=x+math.cos(a)*30,y+math.sin(a)*30
+            pygame.draw.circle(self.screen,lc(BG,col,.5+.2*math.sin(self.real_t*6)),(int(ox),int(oy)),5)
+    def draw_ally(self,al):
+        x,y=self.w2s(al.x,al.y)
+        if x<-140 or x>self.W+140 or y<-140 or y>self.H+140: return
+        sc=self.screen
+        pygame.draw.ellipse(sc,(6,8,5),(x-al.r*.95,y+al.r*.35-al.r*.5,al.r*1.9,al.r))
+        pygame.draw.circle(sc,lc(BG,MAGE,.55+.2*math.sin(self.real_t*3+al.seed)),(int(x),int(y)),int(al.r+6),2)
+        idx=int((math.degrees(al.ang)%360)//10)%ANGLES; fr=int(al.phase)%FRAMES
+        spr=tint(ZSPR[al.type][al.elite][fr][idx],(255,150,255))
+        if al.flash>.4: spr=flash(spr)
+        sc.blit(spr,(x-spr.get_width()//2,y-spr.get_height()//2))
+        ry=y-al.r-13+math.sin(self.real_t*3+al.seed)*2
+        pygame.draw.polygon(sc,MAGE,[(x,ry-5),(x+5,ry+3),(x-5,ry+3)])
+        w=al.r*2; pygame.draw.rect(sc,(8,11,6),(x-w/2,y-al.r-9,w,4))
+        pygame.draw.rect(sc,MAGE,(x-w/2,y-al.r-9,w*clamp(al.hp/al.maxhp,0,1),4))
     def draw_zombie(self,z):
         x,y=self.w2s(z.x,z.y)
         if x<-140 or x>self.W+140 or y<-140 or y>self.H+140: return
@@ -1141,19 +1531,35 @@ class Game:
             pygame.draw.circle(sc,lc(BG,BLOOD,.4+.2*math.sin(self.game_t*4)),(int(x),int(y)),int(z.r+9),3)
             if z.windup>0: pygame.draw.circle(sc,lc(BG,BLOOD,.5),(int(x),int(y)),int(z.r*1.15),4)
         idx=int((math.degrees(z.ang)%360)//10)%ANGLES; fr=int(z.phase)%FRAMES; spr=ZSPR[z.type][z.elite][fr][idx]
+        frozen=z.freeze_t>0
         if z.flash>.4: spr=flash(spr)
-        elif z.poison_t>0: spr=tint(spr,(150,255,140))
+        elif frozen: spr=tint(spr,(165,220,255))
+        elif z.poison_t>0: spr=tint(spr,(160,255,130) if z.contagious else (150,255,140))
         sc.blit(spr,(x-spr.get_width()//2,y-spr.get_height()//2))
-        if z.slow_t>0: pygame.draw.circle(sc,(127,232,255),(int(x),int(y)),int(z.r+2),2)
-        if z.stun_t>0:
+        if frozen:
+            sh=ice_shell(z.r); sc.blit(sh,(x-sh.get_width()//2,y-sh.get_height()//2))
+            for k in range(min(6,z.nova_n)):
+                a=z.seed+k*1.1
+                pygame.draw.line(sc,(235,250,255),(x+math.cos(a)*z.r*.2,y+math.sin(a)*z.r*.2),
+                                 (x+math.cos(a+.5)*z.r*1.15,y+math.sin(a+.5)*z.r*1.15),1)
+            if z.nova_t>0 and z.nova_dmg>=4: btext(sc,str(int(z.nova_dmg)),14,ICE_L,(x,y-z.r-20),"center")
+            if z.freeze_t<2 and int(self.real_t*8)%2==0: pygame.draw.circle(sc,ICE_L,(int(x),int(y)),int(z.r+6),1)
+        elif z.chill>0:
+            pygame.draw.circle(sc,lc(BG,ICE,.6),(int(x),int(y)),int(z.r+3),1)
+            for k in range(z.chill):
+                a=self.real_t*1.5+k*TAU/4; pygame.draw.circle(sc,ICE_L,(int(x+math.cos(a)*(z.r+5)),int(y+math.sin(a)*(z.r+5))),2)
+        if z.slow_t>0 and not frozen: pygame.draw.circle(sc,(127,232,255),(int(x),int(y)),int(z.r+2),2)
+        if z.stun_t>0 and not frozen:
             for k in range(3):
                 a=self.real_t*4+k*2.09; sx,sy=x+math.cos(a)*13,y-z.r-9+math.sin(a)*4
                 pygame.draw.circle(sc,AMBER,(int(sx),int(sy)),2)
                 pygame.draw.line(sc,BONE,(sx-3,sy),(sx+3,sy),1); pygame.draw.line(sc,BONE,(sx,sy-3),(sx,sy+3),1)
-        if z.poison_t>0: pygame.draw.circle(sc,TOXIC,(int(x),int(y)),int(z.r+4),1)
-        if z.type=="spitter" and z.charge>0: pygame.draw.circle(sc,VIOLET,(int(x+math.cos(z.ang)*z.r*.8),int(y+math.sin(z.ang)*z.r*.8)),int(4+z.charge*5))
+        if z.poison_t>0 and not frozen:
+            pygame.draw.circle(sc,VENOM if z.contagious else TOXIC,(int(x),int(y)),int(z.r+4),1)
+        if z.type=="spitter" and z.charge>0 and not frozen: pygame.draw.circle(sc,VIOLET,(int(x+math.cos(z.ang)*z.r*.8),int(y+math.sin(z.ang)*z.r*.8)),int(4+z.charge*5))
         if z.hp<z.maxhp and z.type!="boss":
-            w=z.r*2; pygame.draw.rect(sc,(8,11,6),(x-w/2,y-z.r-11,w,4)); pygame.draw.rect(sc,AMBER if z.elite else BLOOD,(x-w/2,y-z.r-11,w*clamp(z.hp/z.maxhp,0,1),4))
+            w=z.r*2; pygame.draw.rect(sc,(8,11,6),(x-w/2,y-z.r-11,w,4))
+            pygame.draw.rect(sc,ICE if frozen else AMBER if z.elite else BLOOD,(x-w/2,y-z.r-11,w*clamp(z.hp/z.maxhp,0,1),4))
     def render_light(self):
         self.dark.fill((4,8,5,190 if self.state=="menu" else 205)); sub=pygame.BLEND_RGBA_SUB
         if self.state=="menu":
@@ -1167,9 +1573,14 @@ class Game:
             if p.flash_t>0:
                 st=1. if p.flash_t>.04 else .6 if p.flash_t>.02 else .3
                 self.dark.blit(make_light(180,st),(x+math.cos(a)*34-180,y+math.sin(a)*34-180),special_flags=sub)
-            if self.pulse_fx>0:
-                st=.55 if self.pulse_fx>.35 else .3
-                self.dark.blit(make_light(420,st),(x-420,y-420),special_flags=sub)
+            if self.pulse_fx>0: self.dark.blit(make_light(420,.55 if self.pulse_fx>.35 else .3),(x-420,y-420),special_flags=sub)
+            if self.freeze_fx>0: self.dark.blit(make_light(520,.5),(x-520,y-520),special_flags=sub)
+            for o in self.orbs:
+                ox,oy=self.w2s(o.x,o.y); self.dark.blit(make_light(90,.5),(ox-90,oy-90),special_flags=sub)
+            for c in self.clouds:
+                cx,cy=self.w2s(c["x"],c["y"]); self.dark.blit(make_light(200,.45),(cx-200,cy-200),special_flags=sub)
+            for al in self.allies:
+                ax,ay=self.w2s(al.x,al.y); self.dark.blit(make_light(90,.5),(ax-90,ay-90),special_flags=sub)
             for g in self.gems[:40]:
                 gx,gy=self.w2s(g[0],g[1])
                 if -40<gx<self.W+40 and -40<gy<self.H+40: self.dark.blit(make_light(30,.5),(gx-30,gy-30),special_flags=sub)
@@ -1186,12 +1597,30 @@ class Game:
         bar(sc,(48,28,216,16),p.hp/p.maxhp,BLOOD_D,BLOOD,24); btext(sc,f"{math.ceil(p.hp)} / {p.maxhp}",15,BONE,(156,36),"center",False)
         btext(sc,f"УР. {p.level}",16,TOXIC,(24,58),"midleft"); bar(sc,(78,54,186,9),p.xp/p.xp_next,TOXIC_D,TOXIC)
         icon(sc,C["icon"],30,76,14,C["col"]); btext(sc,C["name"],14,C["col"],(44,76),"midleft",False)
+        if self.allies:
+            btext(sc,f"СОЮЗНИКИ {len(self.allies)}/5",14,MAGE,(14,108),"topleft",False)
+            for i,al in enumerate(self.allies):
+                ar=pygame.Rect(14+i*44,126,40,30); pygame.draw.rect(sc,(16,12,22),ar); pygame.draw.rect(sc,MAGE,ar,1)
+                btext(sc,{"walker":"Х","runner":"Б","brute":"Г","spitter":"П","boss":"К"}[al.type],16,MAGE,(ar.centerx,ar.y+9),"center",False)
+                bar(sc,(ar.x+4,ar.y+21,32,4),al.hp/al.maxhp,(90,40,140),MAGE)
+        if self.pandemic_t>0:
+            btext(sc,f"ПАНДЕМИЯ ×1.6 · {self.pandemic_t:.1f}с",14,VENOM,(14,self.H-140),"topleft",False)
         wv=self.wave; cx=W//2
         btext(sc,f"ВОЛНА {max(1,wv['n'])}",30,BONE,(cx,20),"midtop")
         sub=f"затишье · орда через {math.ceil(wv['inter'])}с" if wv["inter"]>0 and wv["n"]>0 else ("уничтожьте колосса" if wv["boss"] else (wv["flavor"] or "периметр под наблюдением"))
         btext(sc,sub,15,MUTED,(cx,50),"midtop",False); bar(sc,(cx-110,68,220,4),wv["t"]/wv["dur"],AMBER,BLOOD)
+        ny=84
         if wv["boss"]:
-            btext(sc,"⚠ КОЛОСС ⚠",16,BLOOD,(cx,84),"midtop"); bar(sc,(cx-160,104,320,12),wv["boss"].hp/wv["boss"].maxhp,BLOOD_D,AMBER,32)
+            btext(sc,"⚠ КОЛОСС ⚠",16,BLOOD,(cx,84),"midtop"); bar(sc,(cx-160,104,320,12),wv["boss"].hp/wv["boss"].maxhp,BLOOD_D,AMBER,32); ny=124
+        nz=[z for z in self.zombies if not z.dead and z.nova_t>0]
+        if nz:
+            mx=max(z.nova_t for z in nz); nd=max(z.nova_dmg for z in nz); nn=max(z.nova_n for z in nz)
+            btext(sc,f"❄ {len(nz)} · {mx:.1f}с · ТИК {nn}/10 · СЛЕД. УРОН {int(nd)}",17,ICE_L,(cx,ny),"midtop")
+        else:
+            frz=sum(1 for z in self.zombies if not z.dead and z.freeze_t>0)
+            if frz: btext(sc,f"❄ ЗАМОРОЖЕНО: {frz}",17,ICE_L,(cx,ny),"midtop")
+        inf=sum(1 for z in self.zombies if not z.dead and z.poison_t>0 and z.contagious)
+        if inf: btext(sc,f"☣ ЗАРАЖЕНО: {inf} · ЦЕПЬ АКТИВНА",17,VENOM,(cx,ny+22),"midtop")
         sr=pygame.Rect(W-190,66,176,86); panel(sc,sr)
         btext(sc,str(self.score),36,AMBER,(sr.right-12,sr.y+8),"topright")
         icon(sc,"skull",sr.x+22,sr.y+56,14,MUTED); btext(sc,str(self.kills),17,BONE,(sr.x+36,sr.y+56),"midleft",False)
@@ -1210,11 +1639,12 @@ class Game:
         if hov:
             u,n,cr=hov; t=f"{u['name']} — ур. {n}/{u['max']}"; ts=tsurf(t,16,BONE,False); tr=pygame.Rect(cr.x,cr.y-30,ts.get_width()+16,24)
             pygame.draw.rect(sc,(10,15,8),tr); pygame.draw.rect(sc,RAR_COL[u["rar"]],tr,1); sc.blit(ts,(tr.x+8,tr.y+5))
-        frac=1-p.ab_cd/p.ab_max if p.ab_max else 1; ar=pygame.Rect(W//2-120,H-124,240,26)
+        frac=1-p.ab_cd/p.ab_max if p.ab_max else 1; ar=pygame.Rect(W//2-130,H-124,260,26)
         pygame.draw.rect(sc,(12,17,10),ar); pygame.draw.rect(sc,lc((20,30,20),C["col"],frac),(ar.x,ar.y,int(ar.w*clamp(frac,0,1)),ar.h))
         if p.ab_cd<=0: pygame.draw.rect(sc,C["col"],ar.inflate(4,4),1)
         pygame.draw.rect(sc,LINE2,ar,1)
         lbl=f"[E] {C['ab']}" if p.buff_t<=0 else f"АКТИВНО {p.buff_t:.1f}с"
+        if p.ab_cd>0: lbl+=f" · {p.ab_cd:.1f}с"
         btext(sc,lbl,15,BONE,ar.center,"center",False)
         dfrac=1-p.dash_cd/p.stats["dash_cd_max"] if p.stats["dash_cd_max"] else 1; dr=pygame.Rect(W//2-95,H-90,190,22)
         pygame.draw.rect(sc,(12,17,10),dr); pygame.draw.rect(sc,lc((18,80,94),CYAN,dfrac),(dr.x,dr.y,int(dr.w*clamp(dfrac,0,1)),dr.h))
@@ -1227,17 +1657,20 @@ class Game:
         mw,mh=150,110; mr=pygame.Rect(W-mw-21,H-mh-21,mw+14,mh+14); panel(sc,mr)
         mx0,my0=mr.x+7,mr.y+7; pygame.draw.rect(sc,(13,18,11),(mx0,my0,mw,mh)); sx,sy=mw/WORLD_W,mh/WORLD_H
         vw,vh=self.W*sx,self.H*sy; pygame.draw.rect(sc,(60,66,52),(mx0+self.cam_x*sx-vw/2,my0+self.cam_y*sy-vh/2,vw,vh),1)
+        for c in self.clouds: pygame.draw.circle(sc,(60,110,35),(int(mx0+c["x"]*sx),int(my0+c["y"]*sy)),max(2,int(c["r"]*sx)))
         for g in self.gems: pygame.draw.rect(sc,(70,130,40),(mx0+g[0]*sx-1,my0+g[1]*sy-1,2,2))
         for m in self.medkits: pygame.draw.rect(sc,BONE,(mx0+m[0]*sx-1.5,my0+m[1]*sy-1.5,3,3))
         for z in self.zombies:
             if z.dead: continue
-            col=AMBER if z.type=="boss" else (255,138,62) if z.elite else BLOOD; rr=4 if z.type=="boss" else 3 if z.type=="brute" else 2
+            col=ICE if z.freeze_t>0 else VENOM if z.poison_t>0 and z.contagious else AMBER if z.type=="boss" else (255,138,62) if z.elite else BLOOD
+            rr=4 if z.type=="boss" else 3 if z.type=="brute" else 2
             pygame.draw.rect(sc,col,(mx0+z.x*sx-rr/2,my0+z.y*sy-rr/2,rr,rr))
+        for al in self.allies: pygame.draw.rect(sc,MAGE,(mx0+al.x*sx-2,my0+al.y*sy-2,4,4))
         pygame.draw.circle(sc,TOXIC,(int(mx0+p.x*sx),int(my0+p.y*sy)),3)
         pygame.draw.line(sc,TOXIC,(mx0+p.x*sx,my0+p.y*sy),(mx0+p.x*sx+math.cos(p.aim)*6,my0+p.y*sy+math.sin(p.aim)*6),1)
         if self.state=="playing" and not self.dying:
             cx,cy=self.mouse; spread=9+p.recoil*13; wx,wy=self.cam_x+(cx-W/2),self.cam_y+(cy-H/2)
-            hover=any(not z.dead and math.hypot(wx-z.x,wy-z.y)<z.r+6 for z in self.zombies); col=BLOOD if hover else TOXIC
+            hover=any(not z.dead and math.hypot(wx-z.x,wy-z.y)<z.r+6 for z in self.zombies); col=BLOOD if hover else C["col"]
             pygame.draw.circle(sc,col,(cx,cy),int(spread),2)
             for k in range(4):
                 a=self.real_t*.8+k*math.pi/2
@@ -1268,40 +1701,48 @@ class Game:
         s=pygame.Surface((self.W,self.H),pygame.SRCALPHA); s.fill((5,9,5,a)); self.screen.blit(s,(0,0))
     def render_menu(self):
         sc,W,H=self.screen,self.W,self.H; self.dim(150)
-        left,top,comp=self.menu_left,self.menu_top,self.compact; fs=60 if comp else 76
+        left,top,comp,fs=self.menu_left,self.menu_top,self.compact,self.title_fs
         tag=pygame.Rect(left,top,330,28); pygame.draw.rect(sc,(30,26,12),tag); pygame.draw.rect(sc,(92,69,20),tag,1)
         pygame.draw.circle(sc,BLOOD,(tag.x+14,tag.centery),4); btext(sc,"СЕКТОР 7 · КАРАНТИН · ВЫЖИВШИЙ №044",15,AMBER,(tag.x+26,tag.centery),"midleft",False)
-        btext(sc,"МЁРТВАЯ",fs,BONE,(left,top+40),"topleft"); btext(sc,"ЗОНА",fs,BLOOD,(left,top+40+fs),"topleft")
-        dy=top+40+fs*2+8
+        btext(sc,"МЁРТВАЯ",fs,BONE,(left,top+34),"topleft"); btext(sc,"ЗОНА",fs,BLOOD,(left,top+34+fs),"topleft")
+        dy=top+34+fs*2+6
         for dx,ln in ((18,16),(70,13),(141,21),(205,12),(263,15)):
             x=left+dx; pygame.draw.polygon(sc,(217,4,25),[(x,dy),(x+5,dy),(x+3,dy+ln),(x+1,dy+ln)])
         pygame.draw.rect(sc,BLOOD_D,(left,dy-4,320,5))
-        for i,l in enumerate(wrap("Выберите класс,难度 не важна — важна орда. WASD + мышь, E — способность. Каждый уровень — улучшение на выбор.",17,560)):
-            btext(sc,l,17,MUTED,(left,dy+18+i*20),"topleft",False)
-        btext(sc,"КЛАСС ВЫЖИВШЕГО  ·  клавиши 1–4",15,AMBER,(left,self.class_cards[0]["rect"].y-20),"topleft",False)
+        for i,l in enumerate(wrap("Выберите класс и сложность. WASD + мышь, E — способность класса. Каждый уровень — улучшение на выбор.",16,610)):
+            btext(sc,l,16,MUTED,(left,dy+14+i*19),"topleft",False)
+        btext(sc,"КЛАСС ВЫЖИВШЕГО · клавиши 1–7",15,AMBER,(left,self.class_cards[0]["rect"].y-20),"topleft",False)
         for b in self.class_cards:
             C=CLASSES[b["idx"]]; r=b["rect"]; sel=b["idx"]==self.cls_idx; hov=r.collidepoint(self.mouse)
             pygame.draw.rect(sc,(34,46,27) if hov else SURF,r); pygame.draw.rect(sc,C["col"] if sel else (AMBER if hov else LINE2),r,2 if sel else 1)
             if sel: pygame.draw.rect(sc,C["col"],(r.x,r.y,r.w,3))
-            btext(sc,C["name"],17,C["col"],(r.x+10,r.y+8),"topleft",False)
-            btext(sc,C["role"],12,MUTED,(r.x+10,r.y+28),"topleft",False)
-            ps=CPORTR[C["id"]]; sc.blit(ps,(r.x+10,r.y+44))
-            btext(sc,f"ОЗ {C['hp']}",13,BONE,(r.x+64,r.y+46),"topleft",False)
-            btext(sc,f"УРН {C['damage']}",13,BONE,(r.x+64,r.y+62),"topleft",False)
-            btext(sc,f"СКР {C['speed']}",13,BONE,(r.x+64,r.y+78),"topleft",False)
-            btext(sc,f"[E] {C['ab']}",13,C["col"],(r.x+10,r.y+96),"topleft",False)
-            for i,l in enumerate(wrap(C["short"],12,r.w-20)):
-                btext(sc,l,12,MUTED,(r.x+10,r.y+112+i*13),"topleft",False)
+            btext(sc,str(b["idx"]+1),13,MUTED if not sel else C["col"],(r.right-6,r.y+5),"topright",False)
+            btext(sc,C["tile"],14,C["col"] if sel else BONE,(r.centerx,r.y+18),"midtop",False)
+            ps=CPORTR[C["id"]]; sc.blit(ps,(r.centerx-ps.get_width()//2,r.y+(30 if comp else 36)))
+            by=r.y+(72 if comp else 82)
+            btext(sc,f"ОЗ {C['hp']}",12,MUTED,(r.centerx,by),"midtop",False)
+            btext(sc,f"УРН {C['damage']}",12,MUTED,(r.centerx,by+14),"midtop",False)
+        C=CLASSES[self.cls_idx]; dh=84 if comp else 92
+        dr=pygame.Rect(left,self.detail_y,632,dh); pygame.draw.rect(sc,(16,22,14),dr); pygame.draw.rect(sc,lc(BG,C["col"],.55),dr,1)
+        pygame.draw.rect(sc,C["col"],(dr.x,dr.y,4,dr.h))
+        icon(sc,C["icon"],dr.x+26,dr.y+22,20,C["col"])
+        btext(sc,C["name"],24,C["col"],(dr.x+44,dr.y+10),"topleft",False)
+        btext(sc,C["wdesc"],14,MUTED,(dr.x+16,dr.y+38),"topleft",False)
+        for i,l in enumerate(wrap(f"[E] {C['ab']} — {C['ab_desc']} · КД {C['ab_cd']}с",13,430)):
+            btext(sc,l,13,C["col"],(dr.x+16,dr.y+58+i*15),"topleft",False)
+        for i,(k,v) in enumerate((("ОЗ",C["hp"]),("УРОН",C["damage"]),("СКОРОСТЬ",C["speed"]),("ТЕМП",f"{C['rate']}/с"))):
+            yy=dr.y+10+i*19
+            btext(sc,k,13,MUTED,(dr.x+470,yy),"topleft",False); btext(sc,str(v),14,BONE,(dr.right-14,yy),"topright",False)
         for b in self.menu_buttons:
             r=b["rect"]; d=DIFFS[b["idx"]]; sel=b["idx"]==self.diff_idx; hov=r.collidepoint(self.mouse)
             pygame.draw.rect(sc,SURF2 if not hov else (34,46,27),r); pygame.draw.rect(sc,TOXIC if sel else (AMBER if hov else LINE2),r,2 if sel else 1)
-            btext(sc,d["name"],19,TOXIC if sel else BONE,(r.x+12,r.y+8),"topleft",False); btext(sc,d["desc"],14,MUTED,(r.x+12,r.y+32),"topleft",False)
-        self.draw_button(dict(rect=self.start_rect,label=f"▸ ИГРАТЬ: {CLASSES[self.cls_idx]['name']}",kind="primary"),self.start_rect.collidepoint(self.mouse))
+            btext(sc,d["name"],19,TOXIC if sel else BONE,(r.x+12,r.y+6),"topleft",False); btext(sc,d["desc"],14,MUTED,(r.x+12,r.y+28),"topleft",False)
+        self.draw_button(dict(rect=self.start_rect,label=f"▸ ИГРАТЬ: {C['name']}",kind="primary"),self.start_rect.collidepoint(self.mouse))
         hx=left
         for keys,lbl in ((("W","A","S","D"),"движение"),(("ЛКМ",),"атака"),(("E",),"способность"),(("SPACE",),"рывок"),(("P",),"пауза"),(("M",),"звук")):
             for k in keys: hx=keycap(sc,hx,self.ctrl_y,k,30+max(0,len(k)-1)*9).right+4
-            btext(sc,lbl,15,MUTED,(hx+4,self.ctrl_y+13),"midleft",False); hx+=font(15).size(lbl)[0]+26
-        px=min(W-380,left+640); pr=pygame.Rect(px,top,356,388); panel(sc,pr)
+            btext(sc,lbl,15,MUTED,(hx+4,self.ctrl_y+13),"midleft",False); hx+=font(15).size(lbl)[0]+24
+        px=min(W-380,left+660); pr=pygame.Rect(px,top,356,388); panel(sc,pr)
         btext(sc,"СВОДКА УГРОЗ",18,AMBER,(pr.x+16,pr.y+14),"topleft",False); hazard(sc,(pr.x+160,pr.y+20,180,4))
         y=pr.y+46
         for t,n,tt in THREATS:
@@ -1342,7 +1783,7 @@ class Game:
         s=self.player.stats
         rows=[("Урон",fmt(s["damage"])),("Темп атаки",fmt(s["rate"])+"/с"),("Снарядов",str(s["bullets"])),("Пробитие",str(s["pierce"])),
               ("Крит",f"{round(s['crit']*100)}%"),("Скорость",fmt(s["speed"])),("Магнит",fmt(s["magnet"])),("Реген",fmt(s["regen"])+" ОЗ/с"),
-              ("КД рывка",fmt(s["dash_cd_max"])+"с"),("КД способности",fmt(s and self.player.ab_max)+"с")]
+              ("КД рывка",fmt(s["dash_cd_max"])+"с"),("Союзники",f"{len(self.allies)}/5")]
         for i,(k,v) in enumerate(rows):
             col,row=i%2,i//2; x,y=mr.x+30+col*280,mr.y+110+row*34
             btext(sc,k,17,MUTED,(x,y),"topleft",False); btext(sc,v,17,TOXIC,(x+240,y),"topright",False); pygame.draw.line(sc,LINE,(x,y+24),(x+240,y+24),1)
@@ -1417,7 +1858,7 @@ def main():
     try:
         pygame.mixer.quit(); pygame.mixer.init(RATE,-16,1,512); pygame.mixer.set_num_channels(24); pygame.mixer.set_reserved(2)
     except pygame.error: AUDIO=False
-    pygame.display.set_caption("МЁРТВАЯ ЗОНА — классы выживших")
+    pygame.display.set_caption("МЁРТВАЯ ЗОНА — 7 классов выживших")
     screen=pygame.display.set_mode((1280,720),pygame.RESIZABLE)
     build_sprites(); build_sounds(); Game(screen).run()
 
